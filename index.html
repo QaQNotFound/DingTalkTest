@@ -9,150 +9,151 @@
     <script src='https://g.alicdn.com/code/npm/@ali/dingtalk-h5-remote-debug/0.1.3/index.js'></script>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; padding: 15px; background-color: #f6f6f6; }
-        #app { max-width: 600px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; }
+        #app { max-width: 800px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; }
         .welcome-header { text-align: center; margin-bottom: 25px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
         .welcome-header h2 { font-size: 22px; margin: 0; }
         .welcome-header p { color: #888; margin: 5px 0 0; }
-        .form-group { margin-bottom: 15px; }
-        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #333; }
-        .form-group input[type="text"],
-        .form-group input[type="number"],
-        .form-group select,
-        .form-group textarea {
-            width: 100%;
-            padding: 10px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            box-sizing: border-box; /* 保证padding不会撑大宽度 */
-        }
-        .form-group .radio-group label { margin-right: 15px; font-weight: normal; }
-        .submit-btn {
-            width: 100%;
-            padding: 12px;
-            background-color: #007aff;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            font-size: 16px;
-            cursor: pointer;
-        }
-        .submit-btn:hover { background-color: #0056b3; }
+        .sample-item { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 15px; padding: 10px; border: 1px solid #eee; border-radius: 4px; }
+        .sample-fields { flex-grow: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .form-group { margin-bottom: 0; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #333; font-size: 14px; }
+        .form-group input, .form-group select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; align-self: flex-end; }
+        .actions { display: flex; gap: 15px; margin-top: 20px; }
+        .action-btn { flex-grow: 1; padding: 12px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; }
+        .add-btn { background-color: #34c759; color: white; }
+        .submit-btn { background-color: #007aff; color: white; }
     </style>
 </head>
 <body>
-
     <div id="app">
         <div class="welcome-header">
-            <h2>样品申请单</h2>
+            <h2>样品批量签收登记</h2>
             <p>你好, {{ userName }}</p>
         </div>
-
         <form @submit.prevent="submitForm">
-            <div class="form-group">
-                <label for="sampleName">样品名称</label>
-                <input type="text" id="sampleName" v-model="form.sampleName" required>
-            </div>
-
-            <div class="form-group">
-                <label for="supplier">供应商/客户</label>
-                <input type="text" id="supplier" v-model="form.supplier">
-            </div>
-
-            <div class="form-group">
-                <label for="category">样品分类</label>
-                <select id="category" v-model="form.category">
-                    <option value="">请选择</option>
-                    <option value="electronics">电子元件</option>
-                    <option value="materials">原材料</option>
-                    <option value="finished_product">成品</option>
-                </select>
-            </div>
-             <div class="form-group">
-                <label for="quantity">数量</label>
-                <input type="number" id="quantity" v-model.number="form.quantity" min="1">
-            </div>
-
-            <div class="form-group">
-                <label>快递付款方式</label>
-                <div class="radio-group">
-                    <label><input type="radio" value="prepaid" v-model="form.paymentType"> 寄付</label>
-                    <label><input type="radio" value="cod" v-model="form.paymentType"> 到付</label>
+            <div v-for="(sample, index) in sampleList" :key="index" class="sample-item">
+                <div class="sample-fields">
+                    <div class="form-group">
+                        <label>样品接收人</label>
+                        <input type="text" v-model="sample.recipient" placeholder="请填写接收人姓名">
+                    </div>
+                    <div class="form-group">
+                        <label>付款方式</label>
+                        <select v-model="sample.paymentType">
+                            <option value="prepaid">寄付</option>
+                            <option value="cod">到付</option>
+                        </select>
+                    </div>
+                    <div class="form-group" v-if="sample.paymentType === 'cod'">
+                        <label>到付金额 (元)</label>
+                        <input type="number" v-model.number="sample.codAmount" placeholder="请输入金额">
+                    </div>
                 </div>
+                <button type="button" @click="removeRow(index)" class="remove-btn">删除</button>
             </div>
-
-            <div class="form-group" v-if="form.paymentType === 'cod'">
-                <label for="codAmount">到付金额 (元)</label>
-                <input type="number" id="codAmount" v-model.number="form.codAmount" step="0.01">
+            <div class="actions">
+                <button type="button" @click="addRow" class="action-btn add-btn">+ 添加一行样品</button>
+                <button type="submit" class="action-btn submit-btn">提交全部</button>
             </div>
-
-            <div class="form-group">
-                <label for="remarks">备注</label>
-                <textarea id="remarks" rows="4" v-model="form.remarks"></textarea>
-            </div>
-
-            <button type="submit" class="submit-btn">提交申请</button>
         </form>
     </div>
 
     <script>
-        const app = Vue.createApp({
-            data() {
-                return {
-                    userName: '...',
-                    // 将所有表单字段放在一个form对象里，方便管理
-                    form: {
-                        sampleName: '',
-                        supplier: '',
-                        category: '',
-                        quantity: 1,
-                        paymentType: 'prepaid', // 默认为寄付
-                        codAmount: null,
-                        remarks: ''
+        function startApp() {
+            const app = Vue.createApp({
+                data() {
+                    return {
+                        userName: '...',
+                        userId: null,
+                        sampleList: [{ recipient: '', paymentType: 'prepaid', codAmount: null }]
+                    }
+                },
+                mounted() {
+                    console.log('Vue App mounted. Starting JSAPI config.');
+                    this.configJSAPI();
+                },
+                methods: {
+                    configJSAPI() {
+                        const currentUrl = window.location.href.split('#')[0];
+                        fetch('/api/get_jsapi_config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: currentUrl })})
+                        .then(response => response.json()).then(config => {
+                            console.log('成功从后端获取到JSSDK配置:', config);
+                            dd.config({
+                                agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature,
+                                jsApiList: [ 'runtime.permission.requestAuthCode' ]
+                            });
+                            dd.ready(() => { console.log('dd.ready 触发成功!'); this.login(); });
+                            dd.error((err) => { console.error('dd.config 失败:', err); alert('JSAPI鉴权失败: ' + JSON.stringify(err)); });
+                        });
+                    },
+                    login() {
+                        dd.runtime.permission.requestAuthCode({
+                            corpId: "ding3e8670135c2adc04" // 请替换为您自己的CorpId
+                        })
+                        .then(res => {
+                            console.log('成功获取到 authCode:', res.code);
+                            fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ authCode: res.code }) })
+                            .then(response => response.json()).then(data => {
+                                if (data.nick) {
+                                    this.userName = data.nick;
+                                    this.userId = data.userId;
+                                }
+                            });
+                        });
+                    },
+                    addRow() {
+                        this.sampleList.push({ recipient: '', paymentType: 'prepaid', codAmount: null });
+                    },
+                    removeRow(index) {
+                        if (this.sampleList.length > 1) { this.sampleList.splice(index, 1); } else { alert('至少需要保留一行！'); }
+                    },
+                    submitForm() {
+                        if (!this.userId) {
+                            alert('错误：无法获取您的用户信息，请刷新重试！');
+                            return;
+                        }
+                        for (const sample of this.sampleList) {
+                            if (!sample.recipient.trim()) {
+                                alert('请填写所有样品的接收人姓名！');
+                                return;
+                            }
+                        }
+                        console.log('准备提交的数据:', { sampleList: this.sampleList, initiatorUserId: this.userId });
+                        fetch('/api/samples/batch_initiate', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ sampleList: this.sampleList, initiatorUserId: this.userId })
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                alert('提交成功！');
+                                this.sampleList = [{ recipient: '', paymentType: 'prepaid', codAmount: null }];
+                            } else {
+                                alert('提交失败: ' + (data.message || data.error));
+                            }
+                        })
+                        .catch(error => {
+                            console.error('提交失败:', error);
+                            alert('网络请求失败，请检查后端服务。');
+                        });
                     }
                 }
-            },
-            // mounted 和 login 方法保持不变，用于自动获取用户名
-            mounted() {
-                // ... (此部分代码与之前完全一样，无需修改)
-                console.log('Vue App mounted. Starting JSAPI config.');
-                this.configJSAPI();
-            },
-            methods: {
-                configJSAPI() { /* ... (此部分代码与之前完全一样，无需修改) */
-                    const currentUrl = window.location.href.split('#')[0];
-                    fetch('/api/get_jsapi_config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: currentUrl })})
-                    .then(response => response.json()).then(config => {
-                        dd.config({
-                            agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature,
-                            jsApiList: [ 'runtime.permission.requestAuthCode' ]
-                        });
-                        dd.ready(() => { this.login(); });
-                        dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); });
-                    });
-                },
-                login() { /* ... (此部分代码与之前完全一样，无需修改) */
-                    dd.runtime.permission.requestAuthCode({ corpId: "ding3e8670135c2adc04" })
-                    .then(res => {
-                        fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ authCode: res.code }) })
-                        .then(response => response.json()).then(data => {
-                            if (data.nick) { this.userName = data.nick; }
-                        });
-                    });
-                },
+            });
+            app.mount('#app');
+        }
 
-                // 这是我们新增的提交方法
-                submitForm() {
-                    console.log('表单即将提交的数据:', this.form);
-                    alert('请在开发者工具的Console中查看表单数据！');
-                    // 在下一阶段，我们才会在这里把数据发送到后端
-                }
+        function checkDDAndStart() {
+            if (window.dd) {
+                console.log('DingTalk JSAPI (dd object) is ready. Starting Vue app.');
+                startApp();
+            } else {
+                console.log('dd object not found, waiting 50ms...');
+                setTimeout(checkDDAndStart, 50);
             }
-        });
-
-        // 为了让上面的代码块更简洁，我把具体的登录逻辑代码折叠了
-        // 请确保您本地的这部分代码是完整的
-        app.mount('#app');
+        }
+        checkDDAndStart();
     </script>
-
 </body>
 </html>

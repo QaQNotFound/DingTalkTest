@@ -1,13 +1,12 @@
 from flask import Flask, request, jsonify, send_from_directory
+from flask_cors import CORS
 # 从我们自己的模块中导入函数
 import database
 import dingtalk_service
-import time
-import random
-import string
-
+import time,random,string
 
 app = Flask(__name__)
+CORS(app)  # 启用CORS
 
 
 @app.route('/')
@@ -76,6 +75,5 @@ def batch_initiate_samples():
 
 
 if __name__ == '__main__':
-    # 在服务器启动前，先执行一次数据库初始化
     database.init_db()
     app.run(host='0.0.0.0', port=5000, debug=True)
