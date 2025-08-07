@@ -39,7 +39,7 @@
                     dd.ready(() => {
                         console.log('dd.ready executed.');
                         dd.runtime.permission.requestAuthCode({
-                            corpId: "YOUR_CORP_ID" // 请确认这里的CorpId已替换为您自己的
+                            corpId: "ding3e8670135c2adc04" // 请确认这里的CorpId已替换为您自己的
                         }).then(res => {
                             console.log('成功获取到 authCode: ', res.code);
                             fetch('/api/login', {
