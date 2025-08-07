@@ -1,3 +1,5 @@
+# 1. 新增导入
+from flask_cors import CORS
 from flask import Flask, request, jsonify, send_from_directory
 import requests
 import time
@@ -5,22 +7,21 @@ import random
 import string
 import hashlib
 
-# --- 配置区 ---
+# --- 配置区 (保持不变) ---
 CLIENT_ID = "dingzfrcjvqylhkt6skh"
 CLIENT_SECRET = "jYv_xhGVGQ5U1ecWjoyt89AFTUwEj69YH0WNYQ-RvGUpp0em-967VDm2ddf0_YR1"
 CORP_ID = "ding3e8670135c2adc04"
 
-# --- 缓存区 ---
+# --- 缓存区 (保持不变) ---
 cache = {}
 
 # --- 应用初始化 ---
 app = Flask(__name__)
+# 2. 初始化CORS，允许所有来源的跨域请求（开发阶段最简单的方式）
+CORS(app)
 
-
-# --- 钉钉API封装函数 ---
-
+# --- 钉钉API封装函数 (保持不变) ---
 def get_access_token():
-    """获取并缓存 access_token"""
     if "access_token" in cache and cache.get("access_token_expires_at", 0) > time.time():
         return cache["access_token"]
     url = "https://oapi.dingtalk.com/gettoken"
@@ -41,14 +42,9 @@ def get_access_token():
         print(f"获取 access_token 网络请求失败: {e}")
         return None
 
-
 def get_jsapi_ticket(access_token):
-    """获取并缓存 jsapi_ticket (已修正)"""
     if "jsapi_ticket" in cache and cache.get("jsapi_ticket_expires_at", 0) > time.time():
         return cache["jsapi_ticket"]
-
-    # --- 这里是主要修改的部分 ---
-    # 使用了钉钉稳定且公开的 oapi 地址，并通过params传递access_token
     url = "https://oapi.dingtalk.com/get_jsapi_ticket"
     params = {"access_token": access_token}
     try:
@@ -67,18 +63,14 @@ def get_jsapi_ticket(access_token):
         print(f"获取 jsapi_ticket 网络请求失败: {e}")
         return None
 
-
 def generate_signature(ticket, nonce_str, timestamp, url):
-    """生成JSAPI签名"""
     s = f"jsapi_ticket={ticket}&noncestr={nonce_str}&timestamp={timestamp}&url={url}"
     return hashlib.sha1(s.encode('utf-8')).hexdigest()
-
 
 # --- 路由定义 (保持不变) ---
 @app.route('/')
 def index():
     return send_from_directory('.', 'index.html')
-
 
 @app.route('/api/get_jsapi_config', methods=['POST'])
 def get_jsapi_config():
@@ -104,18 +96,14 @@ def get_jsapi_config():
     }
     return jsonify(config_data)
 
-
 @app.route('/api/login', methods=['POST'])
 def login():
     auth_code = request.json.get('authCode')
     if not auth_code:
         return jsonify({"error": "Missing authCode"}), 400
-
-    # --- 这里也做了修改，使用了更稳定 oapi 地址来获取用户信息 ---
     access_token = get_access_token()
     if not access_token:
         return jsonify({"error": "Could not get access_token"}), 500
-
     user_id_url = f"https://oapi.dingtalk.com/user/getuserinfo?access_token={access_token}&code={auth_code}"
     try:
         user_id_response = requests.get(user_id_url)
@@ -123,31 +111,21 @@ def login():
         user_id_data = user_id_response.json()
         if user_id_data.get("errcode") != 0:
             return jsonify({"error": "Failed to get user id", "details": user_id_data}), 500
-
         userid = user_id_data["userid"]
-
         user_detail_url = f"https://oapi.dingtalk.com/topapi/v2/user/get?access_token={access_token}"
         detail_payload = {"userid": userid}
         user_detail_response = requests.post(user_detail_url, json=detail_payload)
         user_detail_response.raise_for_status()
         user_detail_data = user_detail_response.json()
-
         if user_detail_data.get("errcode") == 0:
-            # 构造一个和之前v1.0接口类似的返回格式，方便前端处理
-            result = {
-                "nick": user_detail_data["result"]["name"],
-                "unionId": user_detail_data["result"]["unionid"],
-                "userId": user_detail_data["result"]["userid"]
-            }
+            result = {"nick": user_detail_data["result"]["name"], "unionId": user_detail_data["result"]["unionid"], "userId": user_detail_data["result"]["userid"]}
             return jsonify(result)
         else:
             return jsonify({"error": "Failed to get user detail", "details": user_detail_data}), 500
-
     except requests.exceptions.RequestException as e:
         print(f"获取用户信息失败: {e}")
         return jsonify({"error": "Failed to get user info from DingTalk", "details": str(e)}), 500
 
-
-# --- 服务器启动 ---
+# --- 服务器启动 (保持不变) ---
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)
