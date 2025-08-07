@@ -7,12 +7,12 @@ import random
 import string
 import hashlib
 
-# --- 配置区 (保持不变) ---
+# --- 配置区
 CLIENT_ID = "dingzfrcjvqylhkt6skh"
 CLIENT_SECRET = "jYv_xhGVGQ5U1ecWjoyt89AFTUwEj69YH0WNYQ-RvGUpp0em-967VDm2ddf0_YR1"
 CORP_ID = "ding3e8670135c2adc04"
 
-# --- 缓存区 (保持不变) ---
+# --- 缓存区
 cache = {}
 
 # --- 应用初始化 ---
