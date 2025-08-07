@@ -21,6 +21,8 @@
     </div>
 
     <script>
+    // 将Vue应用的主体逻辑封装成一个函数
+    function startApp() {
         const app = Vue.createApp({
             data() {
                 return {
@@ -74,7 +76,7 @@
                 },
                 login() {
                     dd.runtime.permission.requestAuthCode({
-                        corpId: "ding3e8670135c2adc04" // 这里已替换为您提供的CorpId
+                        corpId: "ding3e8670135c2adc04"
                     }).then(res => {
                         console.log('成功获取到 authCode:', res.code);
                         this.message = '授权码获取成功，正在换取用户信息...';
@@ -101,6 +103,22 @@
             }
         });
         app.mount('#app');
-    </script>
+    }
+
+    // ---- 这里是新增的“等待”机制 ----
+    // 轮询检查dd对象是否已准备好
+    function checkDDAndStart() {
+        if (window.dd) {
+            console.log('DingTalk JSAPI (dd object) is ready. Starting Vue app.');
+            startApp();
+        } else {
+            console.log('dd object not found, waiting 50ms...');
+            setTimeout(checkDDAndStart, 50);
+        }
+    }
+
+    // 启动检查
+    checkDDAndStart();
+</script>
 </body>
 </html>
