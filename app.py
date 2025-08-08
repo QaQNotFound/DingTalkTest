@@ -12,8 +12,8 @@ CORS(app)  # 启用CORS
 
 @app.route('/')
 def index():
-    return send_from_directory('.', 'index.html')
-    # return send_from_directory('.', 'test.html')  # 改为返回我们新的测试dd对象
+    # return send_from_directory('.', 'index.html')
+    return send_from_directory('.', 'test.html')  # 改为返回我们新的测试dd对象
 
 
 @app.route('/api/get_jsapi_config', methods=['POST'])
