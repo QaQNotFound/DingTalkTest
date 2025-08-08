@@ -25,19 +25,15 @@
     </style>
 </head>
 <body>
-
     <div id="app">
         <div class="welcome-header">
-            <!-- 第一个优化：删除了“你好, {{ userName }}” -->
             <h2>样品批量签收登记</h2>
         </div>
-
         <form @submit.prevent="submitForm">
             <div v-for="(sample, index) in sampleList" :key="index" class="sample-item">
                 <div class="sample-fields">
                     <div class="form-group">
                         <label>样品接收人</label>
-                        <!-- 第二个优化：添加了@click事件，并设置为只读，强制用户通过选人控件选择 -->
                         <input type="text" v-model="sample.recipient" placeholder="点击选择接收人" @click="selectRecipient(index)" readonly>
                     </div>
                     <div class="form-group">
@@ -49,16 +45,12 @@
                     </div>
                     <div class="form-group" v-if="sample.paymentType === 'cod'">
                         <label>到付金额 (元)</label>
-                        <!-- 第三个优化：添加了 min="0" -->
                         <input type="number" v-model.number="sample.codAmount" placeholder="请输入金额" min="0" step="0.01">
                     </div>
                 </div>
-                <!-- 第四个优化：用 v-if 控制删除按钮的显示 -->
-                <button type="button" @click="removeRow(index)" class="remove-btn" v-if="sampleList.length > 1">删除</button>
+                <button type="button" @click="removeRow(index)" class="remove-btn" v-if="index > 0">删除</button>
             </div>
-
             <div class="actions">
-                <!-- 第五个优化：添加样品按钮的功能我们之前已经实现了 -->
                 <button type="button" @click="addRow" class="action-btn add-btn">+ 添加一行样品</button>
                 <button type="submit" class="action-btn submit-btn">提交全部</button>
             </div>
@@ -70,61 +62,73 @@
             const app = Vue.createApp({
                 data() {
                     return {
+                        userName: '...',
                         userId: null,
+                        corpId: '', // 新增：用于存储从后端获取的CorpId
                         sampleList: [{ recipient: '', paymentType: 'prepaid', codAmount: null }]
                     }
                 },
-                mounted() { /* ... 登录逻辑保持不变 ... */
-                    console.log('Vue App mounted. Starting JSAPI config.'); this.configJSAPI();
+                mounted() {
+                    console.log('Vue App mounted. Starting JSAPI config.');
+                    this.configJSAPI();
                 },
                 methods: {
-                    configJSAPI() { /* ... 登录逻辑保持不变 ... */
-                        const currentUrl = window.location.href.split('#')[0]; fetch('/api/get_jsapi_config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: currentUrl })})
-                        .then(response => response.json()).then(config => {
-                            dd.config({ agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature, jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker' ] }); // 新增了选人JSAPI
-                            dd.ready(() => { console.log('dd.ready 触发成功!'); this.login(); }); dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); });
-                        });
-                    },
-                    login() { /* ... 登录逻辑保持不变 ... */
-                        dd.runtime.permission.requestAuthCode({ corpId: "ding3e8670135c2adc04" })
-                        .then(res => {
-                            fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ authCode: res.code }) })
-                            .then(response => response.json()).then(data => { if (data.userId) { this.userId = data.userId; } });
-                        });
-                    },
-                    // ---- 以下是为新功能新增和修改的方法 ----
-                    selectRecipient(index) {
-                        // 第二个优化：点击输入框时调用钉钉的选人JSAPI
-                        // 注意：这个功能需要先在开发者后台开通对应的JSAPI权限
-                        alert(`准备为第 ${index + 1} 行选择接收人（功能开发中...）`);
+                    configJSAPI() {
+                        const currentUrl = window.location.href.split('#')[0];
+                        fetch('/api/get_jsapi_config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: currentUrl })})
+                        .then(response => response.json())
+                        .then(config => {
+                            console.log('成功从后端获取到JSSDK配置:', config);
+                            this.corpId = config.corpId; // 获取到配置后，保存corpId
 
-                        // 实际的选人代码（我们后续会完善它）
-                        /*
-                        dd.biz.contact.complexPicker({
-                            title: "选择样品接收人",
-                            corpId: "ding3e8670135c2adc04",
-                            multiple: false,
-                            limitTips: "最多选择1个",
-                            maxUsers: 1,
-                            onSuccess: (res) => {
-                                if (res.users && res.users.length > 0) {
-                                    const user = res.users[0];
-                                    this.sampleList[index].recipient = user.name;
-                                    // 还可以保存 user.emplId (即userId)
-                                }
-                            },
-                            onFail: (err) => {
-                                console.error('选人失败:', err);
-                            }
+                            dd.config({
+                                agentId: config.agentId,
+                                corpId: config.corpId,
+                                timeStamp: config.timeStamp,
+                                nonceStr: config.nonceStr,
+                                signature: config.signature,
+                                jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker' ]
+                            });
+
+                            dd.ready(() => {
+                                console.log('dd.ready 触发成功!');
+                                this.login();
+                            });
+
+                            dd.error((err) => {
+                                console.error('dd.config 失败:', err);
+                                alert('JSAPI鉴权失败: ' + JSON.stringify(err));
+                            });
                         });
-                        */
+                    },
+                    login() {
+                        // **核心修改**：不再写死corpId，而是使用从data中获取的值
+                        dd.runtime.permission.requestAuthCode({
+                            corpId: this.corpId
+                        })
+                        .then(res => {
+                            console.log('成功获取到 authCode:', res.code);
+                            fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ authCode: res.code }) })
+                            .then(response => response.json()).then(data => {
+                                if (data.nick) {
+                                    this.userName = data.nick;
+                                    this.userId = data.userId;
+                                }
+                            });
+                        });
+                    },
+                    selectRecipient(index) {
+                        alert(`准备为第 ${index + 1} 行选择接收人（功能开发中...）`);
                     },
                     addRow() {
                         this.sampleList.push({ recipient: '', paymentType: 'prepaid', codAmount: null });
                     },
                     removeRow(index) {
-                        // 第四个优化：这里的逻辑已经能保证只有多于一行时才能删除
-                        this.sampleList.splice(index, 1);
+                        if (this.sampleList.length > 1) {
+                            this.sampleList.splice(index, 1);
+                        } else {
+                            alert('至少需要保留一行！');
+                        }
                     },
                     submitForm() {
                         if (!this.userId) { alert('错误：无法获取您的用户信息，请刷新重试！'); return; }
@@ -142,7 +146,16 @@
             });
             app.mount('#app');
         }
-        function checkDDAndStart() { if (window.dd) { console.log('DingTalk JSAPI (dd object) is ready. Starting Vue app.'); startApp(); } else { console.log('dd object not found, waiting 50ms...'); setTimeout(checkDDAndStart, 50); } }
+
+        function checkDDAndStart() {
+            if (window.dd) {
+                console.log('DingTalk JSAPI (dd object) is ready. Starting Vue app.');
+                startApp();
+            } else {
+                console.log('dd object not found, waiting 50ms...');
+                setTimeout(checkDDAndStart, 50);
+            }
+        }
         checkDDAndStart();
     </script>
 </body>

@@ -4,6 +4,7 @@ from flask_cors import CORS
 import database
 import dingtalk_service
 import time,random,string
+import config
 
 app = Flask(__name__)
 CORS(app)  # 启用CORS
@@ -12,6 +13,7 @@ CORS(app)  # 启用CORS
 @app.route('/')
 def index():
     return send_from_directory('.', 'index.html')
+    # return send_from_directory('.', 'test.html')  # 改为返回我们新的测试dd对象
 
 
 @app.route('/api/get_jsapi_config', methods=['POST'])
@@ -33,8 +35,8 @@ def get_jsapi_config():
     signature = dingtalk_service.generate_signature(jsapi_ticket, nonce_str, timestamp, current_url)
 
     config_data = {
-        "corpId": dingtalk_service.CORP_ID,
-        "agentId": dingtalk_service.CLIENT_ID,
+        "corpId": config.CORP_ID,
+        "agentId": config.CLIENT_ID,
         "timeStamp": timestamp,
         "nonceStr": nonce_str,
         "signature": signature,

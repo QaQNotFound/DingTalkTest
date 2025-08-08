@@ -3,11 +3,7 @@ import time
 import random
 import string
 import hashlib
-
-# --- 配置区 ---
-CLIENT_ID = "dingzfrcjvqylhkt6skh"
-CLIENT_SECRET = "jYv_xhGVGQ5U1ecWjoyt89AFTUwEj69YH0WNYQ-RvGUpp0em-967VDm2ddf0_YR1"
-CORP_ID = "ding3e8670135c2adc04"
+import config
 
 # --- 缓存区 ---
 cache = {}
@@ -18,7 +14,7 @@ def get_access_token():
     if "access_token" in cache and cache.get("access_token_expires_at", 0) > time.time():
         return cache["access_token"]
     url = "https://oapi.dingtalk.com/gettoken"
-    params = {"appkey": CLIENT_ID, "appsecret": CLIENT_SECRET}
+    params = {"appkey": config.CLIENT_ID, "appsecret": config.CLIENT_SECRET}
     try:
         response = requests.get(url, params=params)
         response.raise_for_status()
