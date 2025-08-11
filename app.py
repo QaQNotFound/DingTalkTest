@@ -63,31 +63,41 @@ def batch_initiate_samples():
     data = request.json
     sample_list = data.get('sampleList')
     initiator_userid = data.get('initiatorUserId')
-    initiator_username = data.get('initiatorUserName', '未知')  # v-- 接收新字段 --v
+    initiator_username = data.get('initiatorUserName', '未知')
 
     if not sample_list or not initiator_userid:
         return jsonify({"error": "Missing sampleList or initiatorUserId"}), 400
 
-    success, message = database.batch_add_samples(sample_list, initiator_userid)
+    success, message, new_ids = database.batch_add_samples(sample_list, initiator_userid)
 
     if not success:
         return jsonify({"error": "Database operation failed", "details": message}), 500
 
-    notification_success_count = 0
+    # --- 按人分组逻辑 (保持不变) ---
+    recipient_groups = {}
     for sample in sample_list:
         recipient_name = sample.get('recipient')
-        recipient_userid = dingtalk_service.get_userid_by_name(recipient_name)
+        if recipient_name:
+            if recipient_name not in recipient_groups:
+                recipient_groups[recipient_name] = 0
+            recipient_groups[recipient_name] += 1
+
+    # --- vvv 这里是核心修改 vvv ---
+    # --- 遍历分组发送简化的纯文本通知 ---
+    notification_success_count = 0
+    for name, sample_count in recipient_groups.items():
+        recipient_userid = dingtalk_service.get_userid_by_name(name)
 
         if recipient_userid:
-            # v-- 核心修改：直接使用前端传来的发起人姓名 --v
-            notification_message = f"您有一个新的样品待处理。\n发起人：{initiator_username}\n请及时在样品管理应用中完善信息。"
+            # 构造最简单的文本消息
+            notification_message = f"测试消息：您有 {sample_count} 个新样品待处理，由 {initiator_username} 提交。"
 
+            # 调用简化版的通知函数
             if dingtalk_service.send_work_notification(recipient_userid, notification_message):
                 notification_success_count += 1
 
     final_message = f"{message} 已成功通知 {notification_success_count} 位接收人。"
     return jsonify({"success": True, "message": final_message})
-
 
 if __name__ == '__main__':
     database.init_db()

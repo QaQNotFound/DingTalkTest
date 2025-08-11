@@ -6,11 +6,11 @@ import hashlib
 import config
 import json
 
-# --- 缓存区 ---
-cache = {}
-
+# cache
+cache={}
 
 # ... (get_access_token, get_jsapi_ticket, etc. 函数保持不变) ...
+
 def get_access_token():
     if "access_token" in cache and cache.get("access_token_expires_at", 0) > time.time():
         return cache["access_token"]
@@ -23,10 +23,13 @@ def get_access_token():
         if data.get("errcode") == 0:
             cache["access_token"] = data["access_token"]
             cache["access_token_expires_at"] = time.time() + data["expires_in"] - 300
+            print("重新获取了 access_token")
             return cache["access_token"]
         else:
+            print(f"获取 access_token 失败: {data}")
             return None
-    except Exception:
+    except requests.exceptions.RequestException as e:
+        print(f"获取 access_token 网络请求失败: {e}")
         return None
 
 
@@ -42,10 +45,13 @@ def get_jsapi_ticket(access_token):
         if data.get("errcode") == 0:
             cache["jsapi_ticket"] = data["ticket"]
             cache["jsapi_ticket_expires_at"] = time.time() + data["expires_in"] - 300
+            print("重新获取了 jsapi_ticket")
             return cache["jsapi_ticket"]
         else:
+            print(f"获取 jsapi_ticket 失败: {data}")
             return None
-    except Exception:
+    except requests.exceptions.RequestException as e:
+        print(f"获取 jsapi_ticket 网络请求失败: {e}")
         return None
 
 
@@ -111,14 +117,14 @@ def get_user_info_by_code(auth_code):
 
 # --- vvv 这里是核心修改过的函数 vvv ---
 def send_work_notification(user_id, message_content):
-    """发送工作通知（已修正API地址和msg格式）"""
+    """发送纯文本工作通知（用于调试）"""
     access_token = get_access_token()
     if not access_token:
         return False
 
-    # 核心修正1：将 async_send_v2 改为 asyncsend
     url = f"https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2?access_token={access_token}"
 
+    # 1. 构造最简单的纯文本消息体
     msg_content = {
         "msgtype": "text",
         "text": {
@@ -128,7 +134,7 @@ def send_work_notification(user_id, message_content):
     payload = {
         "agent_id": config.AGENT_ID,
         "userid_list": user_id,
-        "msg": json.dumps(msg_content)  # 核心修正2：确保msg是JSON字符串
+        "msg": json.dumps(msg_content)  # 仍然需要转成JSON字符串
     }
 
     try:
@@ -136,11 +142,11 @@ def send_work_notification(user_id, message_content):
         response.raise_for_status()
         data = response.json()
         if data.get("errcode") == 0:
-            print(f"成功向 UserID:{user_id} 发送了工作通知。")
+            print(f"成功向 UserID:{user_id} 发送了【纯文本】工作通知。")
             return True
         else:
-            print(f"向 UserID:{user_id} 发送工作通知失败: {data}")
+            print(f"向 UserID:{user_id} 发送【纯文本】工作通知失败: {data}")
             return False
     except Exception as e:
-        print(f"发送工作通知时网络请求失败: {e}")
+        print(f"发送【纯文本】工作通知时网络请求失败: {e}")
         return False
