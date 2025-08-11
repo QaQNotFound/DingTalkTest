@@ -9,26 +9,17 @@
     <script src='https://g.alicdn.com/code/npm/@ali/dingtalk-h5-remote-debug/0.1.3/index.js'></script>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; padding: 15px; background-color: #f6f6f6; }
-        #app { max-width: 800px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        #app { max-width: 800px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; }
         .welcome-header { text-align: center; margin-bottom: 25px; }
-        .welcome-header h2 { font-size: 22px; margin: 0; color: #333; }
-        .sample-item { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 15px; padding: 15px; border: 1px solid #eee; border-radius: 6px; }
-
-        /* v-- 恢复为Grid布局 --v */
-        .sample-fields {
-            flex-grow: 1;
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 10px;
-            align-items: flex-end;
-        }
-
+        .welcome-header h2 { font-size: 22px; margin: 0; }
+        .sample-item { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 15px; padding: 10px; border: 1px solid #eee; border-radius: 4px; }
+        .sample-fields { flex-grow: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
         .form-group { margin-bottom: 0; }
-        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px; }
-        .form-group input, .form-group select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
-        .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #333; font-size: 14px; }
+        .form-group input, .form-group select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; align-self: flex-end; }
         .actions { display: flex; gap: 15px; margin-top: 20px; }
-        .action-btn { flex-grow: 1; padding: 12px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; }
+        .action-btn { flex-grow: 1; padding: 12px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; }
         .add-btn { background-color: #34c759; color: white; }
         .submit-btn { background-color: #007aff; color: white; }
     </style>
@@ -68,7 +59,6 @@
     </div>
 
     <script>
-        // v-- 提供了完整的、未经省略的JavaScript代码 --v
         function startApp() {
             const app = Vue.createApp({
                 data() {
@@ -82,7 +72,6 @@
                     }
                 },
                 mounted() {
-                    console.log('Vue App mounted. Starting JSAPI config.');
                     this.configJSAPI();
                 },
                 methods: {
@@ -90,49 +79,24 @@
                         const currentUrl = window.location.href.split('#')[0];
                         fetch('/api/get_jsapi_config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: currentUrl })})
                         .then(response => response.json()).then(config => {
-                            console.log('成功从后端获取到JSSDK配置:', config);
                             this.corpId = config.corpId;
-                            dd.config({
-                                agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature,
-                                jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker' ]
-                            });
-                            dd.ready(() => {
-                                console.log('dd.ready 触发成功!');
-                                this.login();
-                            });
-                            dd.error((err) => {
-                                console.error('dd.config 失败:', err);
-                                alert('JSAPI鉴权失败: ' + JSON.stringify(err));
-                            });
-                        }).catch(error => {
-                            console.error('获取JSAPI配置失败:', error);
-                            this.message = '无法从后端获取JSAPI配置，请检查后端服务。';
+                            dd.config({ agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature, jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker' ] });
+                            dd.ready(() => { this.login(); });
+                            dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); });
                         });
                     },
                     login() {
                         dd.runtime.permission.requestAuthCode({ corpId: this.corpId })
                         .then(res => {
-                            console.log('成功获取到 authCode:', res.code);
                             fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ authCode: res.code }) })
-                            .then(response => response.json()).then(data => {
-                                if (data.nick) {
-                                    this.userName = data.nick;
-                                    this.userId = data.userId;
-                                }
-                            });
-                        }).catch(err => {
-                             console.error('获取 authCode 失败:', err);
+                            .then(response => response.json()).then(data => { if (data.nick) { this.userName = data.nick; this.userId = data.userId; }});
                         });
                     },
                     addRow() {
                         this.sampleList.push({ recipient: '', paymentType: 'prepaid', paymentAmount: null });
                     },
                     removeRow(index) {
-                        if (this.sampleList.length > 1) {
-                            this.sampleList.splice(index, 1);
-                        } else {
-                            alert('至少需要保留一行！');
-                        }
+                        this.sampleList.splice(index, 1);
                     },
                     submitForm() {
                         if (!this.userId) { alert('错误：无法获取您的用户信息，请刷新重试！'); return; }
@@ -162,5 +126,6 @@
         }
         checkDDAndStart();
     </script>
+
 </body>
 </html>
