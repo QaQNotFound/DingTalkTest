@@ -63,28 +63,25 @@ def batch_initiate_samples():
     data = request.json
     sample_list = data.get('sampleList')
     initiator_userid = data.get('initiatorUserId')
+    initiator_username = data.get('initiatorUserName', '未知')  # v-- 接收新字段 --v
 
     if not sample_list or not initiator_userid:
         return jsonify({"error": "Missing sampleList or initiatorUserId"}), 400
 
-    # 先将数据存入数据库
     success, message = database.batch_add_samples(sample_list, initiator_userid)
 
     if not success:
         return jsonify({"error": "Database operation failed", "details": message}), 500
 
-    # --- vvv 新增的通知逻辑 vvv ---
-    # 数据入库成功后，开始发送通知
     notification_success_count = 0
     for sample in sample_list:
         recipient_name = sample.get('recipient')
-        # 1. 根据姓名查找UserID
         recipient_userid = dingtalk_service.get_userid_by_name(recipient_name)
 
         if recipient_userid:
-            # 2. 构造通知内容
-            notification_message = f"您有一个新的样品待处理。\n发起人：{dingtalk_service.get_user_info_by_code(None)['nick'] if initiator_userid else '未知'}\n请及时在样品管理应用中完善信息。"  # 这里简化了发起人姓名的获取
-            # 3. 发送通知
+            # v-- 核心修改：直接使用前端传来的发起人姓名 --v
+            notification_message = f"您有一个新的样品待处理。\n发起人：{initiator_username}\n请及时在样品管理应用中完善信息。"
+
             if dingtalk_service.send_work_notification(recipient_userid, notification_message):
                 notification_success_count += 1
 
