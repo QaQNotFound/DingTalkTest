@@ -23,17 +23,20 @@ def init_db():
     conn.close()
     print("数据库和样品表已成功初始化或已存在。")
 
+# 在 database.py 中，新增
 def batch_add_samples(sample_list, initiator_userid):
     """批量添加样品记录到数据库"""
     try:
-        conn = sqlite3.connect(DB_NAME)
+        conn = sqlite3.connect('samples.db')
         cursor = conn.cursor()
         for sample in sample_list:
             cursor.execute('''
-                INSERT INTO samples (recipient_name, payment_type, payment_amount, status, initiator_userid, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                # v-- 核心修改：在插入语句中增加了 recipient_userid --v
+                INSERT INTO samples (recipient_name, recipient_userid, payment_type, payment_amount, status, initiator_userid, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
             ''', (
                 sample.get('recipient'),
+                sample.get('recipientUserId'), # <- 新增的数据
                 sample.get('paymentType'),
                 sample.get('paymentAmount'),
                 'pending_info',

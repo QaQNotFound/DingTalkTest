@@ -20,6 +20,7 @@
         .form-group.amount-group { flex: 1.5; min-width: 120px; }
         .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px; }
         .form-group input, .form-group select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
+        .form-group input[readonly] { background-color: #f9f9f9; cursor: pointer; }
         .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; }
         .actions { display: flex; gap: 15px; margin-top: 20px; }
         .action-btn { flex-grow: 1; padding: 12px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; }
@@ -28,7 +29,6 @@
     </style>
 </head>
 <body>
-
     <div id="app">
         <div class="welcome-header">
             <h2>样品批量签收登记</h2>
@@ -38,7 +38,7 @@
                 <div class="sample-fields">
                     <div class="form-group recipient-group">
                         <label>样品接收人</label>
-                        <input type="text" v-model="sample.recipient" placeholder="请填写或点击选择接收人">
+                        <input type="text" v-model="sample.recipient" placeholder="点击选择接收人" @click="selectRecipient(index)" readonly>
                     </div>
                     <div class="form-group payment-group">
                         <label>付款方式</label>
@@ -63,7 +63,6 @@
     </div>
 
     <script>
-        // (JavaScript部分保持不变，无需修改)
         function startApp() {
             const app = Vue.createApp({
                 data() {
@@ -71,7 +70,7 @@
                         userName: '...',
                         userId: null,
                         corpId: '',
-                        sampleList: [{ recipient: '', paymentType: 'prepaid', paymentAmount: null }]
+                        sampleList: [{ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }]
                     }
                 },
                 mounted() { this.configJSAPI(); },
@@ -82,7 +81,8 @@
                         .then(response => response.json()).then(config => {
                             this.corpId = config.corpId;
                             dd.config({ agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature, jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker' ] });
-                            dd.ready(() => { this.login(); }); dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); });
+                            dd.ready(() => { this.login(); });
+                            dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); });
                         });
                     },
                     login() {
@@ -92,16 +92,42 @@
                             .then(response => response.json()).then(data => { if (data.nick) { this.userName = data.nick; this.userId = data.userId; }});
                         });
                     },
-                    addRow() { this.sampleList.push({ recipient: '', paymentType: 'prepaid', paymentAmount: null }); },
-                    removeRow(index) { this.sampleList.splice(index, 1); },
+                    selectRecipient(index) {
+                        dd.biz.contact.complexPicker({
+                            title: "选择样品接收人",
+                            corpId: this.corpId,
+                            multiple: false,
+                            limitTips: "最多选择1个联系人",
+                            maxUsers: 1,
+                            onSuccess: (res) => {
+                                if (res.users && res.users.length > 0) {
+                                    const user = res.users[0];
+                                    this.sampleList[index].recipient = user.name;
+                                    this.sampleList[index].recipientUserId = user.emplId;
+                                }
+                            },
+                            onFail: (err) => {
+                                // v-- 这里是核心修改 --v
+                                // 只有在发生真实错误（而不是用户取消）时，才提示
+                                if (err.errorCode != -1) {
+                                    console.error('选人失败:', err);
+                                    alert('选择联系人失败: ' + JSON.stringify(err));
+                                }
+                                // 用户取消时(errorCode == -1)，此处为空，不做任何事
+                            }
+                        });
+                    },
+                    addRow() { this.sampleList.push({ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }); },
+                    removeRow(index) { if (this.sampleList.length > 1) { this.sampleList.splice(index, 1); } },
                     submitForm() {
                         if (!this.userId) { alert('错误：无法获取您的用户信息，请刷新重试！'); return; }
                         for (const sample of this.sampleList) { if (!sample.recipient.trim()) { alert('请填写所有样品的接收人姓名！'); return; } }
+                        console.log('准备提交的数据:', { sampleList: this.sampleList, initiatorUserId: this.userId });
                         fetch('/api/samples/batch_initiate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sampleList: this.sampleList, initiatorUserId: this.userId }) })
                         .then(response => response.json()).then(data => {
                             if (data.success) {
                                 alert('提交成功！');
-                                this.sampleList = [{ recipient: '', paymentType: 'prepaid', paymentAmount: null }];
+                                this.sampleList = [{ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }];
                             } else { alert('提交失败: ' + (data.message || data.error)); }
                         }).catch(error => { alert('网络请求失败，请检查后端服务。'); });
                     }
@@ -109,7 +135,6 @@
             });
             app.mount('#app');
         }
-
         function checkDDAndStart() {
             if (window.dd) { console.log('DingTalk JSAPI (dd object) is ready. Starting Vue app.'); startApp(); }
             else { console.log('dd object not found, waiting 50ms...'); setTimeout(checkDDAndStart, 50); }
