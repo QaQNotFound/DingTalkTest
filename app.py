@@ -12,8 +12,8 @@ CORS(app)  # 启用CORS
 
 @app.route('/')
 def index():
-    # return send_from_directory('.', 'index.html')
-    return send_from_directory('.', 'test.html')  # 改为返回我们新测试dd对象
+    return send_from_directory('.', 'index.html')
+    # return send_from_directory('.', 'test.html')  # 改为返回我们新测试dd对象
 
 
 @app.route('/api/get_jsapi_config', methods=['POST'])
@@ -36,7 +36,7 @@ def get_jsapi_config():
 
     config_data = {
         "corpId": config.CORP_ID,
-        "agentId": config.CLIENT_ID,
+        "agentId": config.AGENT_ID,
         "timeStamp": timestamp,
         "nonceStr": nonce_str,
         "signature": signature,
