@@ -13,7 +13,7 @@ def init_db():
         recipient_name TEXT NOT NULL,
         recipient_userid TEXT,
         payment_type TEXT NOT NULL,
-        cod_amount REAL,
+        payment_amount REAL,
         status TEXT NOT NULL,
         initiator_userid TEXT NOT NULL,
         created_at INTEGER NOT NULL
@@ -30,12 +30,12 @@ def batch_add_samples(sample_list, initiator_userid):
         cursor = conn.cursor()
         for sample in sample_list:
             cursor.execute('''
-                INSERT INTO samples (recipient_name, payment_type, cod_amount, status, initiator_userid, created_at)
+                INSERT INTO samples (recipient_name, payment_type, payment_amount, status, initiator_userid, created_at)
                 VALUES (?, ?, ?, ?, ?, ?)
             ''', (
                 sample.get('recipient'),
                 sample.get('paymentType'),
-                sample.get('codAmount'),
+                sample.get('paymentAmount'),
                 'pending_info',
                 initiator_userid,
                 int(time.time())

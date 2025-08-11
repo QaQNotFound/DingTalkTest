@@ -3,8 +3,7 @@ from flask_cors import CORS
 # 从我们自己的模块中导入函数
 import database
 import dingtalk_service
-import time,random,string
-import config
+import config,time,random,string
 
 app = Flask(__name__)
 CORS(app)  # 启用CORS
@@ -12,8 +11,7 @@ CORS(app)  # 启用CORS
 
 @app.route('/')
 def index():
-    # return send_from_directory('.', 'index.html')
-    return send_from_directory('.', 'test.html')  # 改为返回我们新测试dd对象
+    return send_from_directory('.', 'index.html')
 
 
 @app.route('/api/get_jsapi_config', methods=['POST'])
@@ -36,7 +34,7 @@ def get_jsapi_config():
 
     config_data = {
         "corpId": config.CORP_ID,
-        "agentId": config.CLIENT_ID,
+        "agentId": config.AGENT_ID,
         "timeStamp": timestamp,
         "nonceStr": nonce_str,
         "signature": signature,

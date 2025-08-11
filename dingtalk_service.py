@@ -3,27 +3,33 @@ import time
 import random
 import string
 import hashlib
-import config
+import config  # 导入我们的密钥文件
 
 # --- 缓存区 ---
 cache = {}
 
 
 def get_access_token():
-    """获取并缓存 access_token"""
+    """获取并缓存 access_token (v1.0 新版接口)"""
     if "access_token" in cache and cache.get("access_token_expires_at", 0) > time.time():
         return cache["access_token"]
-    url = "https://oapi.dingtalk.com/gettoken"
-    params = {"appkey": config.CLIENT_ID, "appsecret": config.CLIENT_SECRET}
+
+    url = "https://api.dingtalk.com/v1.0/oauth2/accessToken"
+    payload = {
+        "appKey": config.CLIENT_ID,
+        "appSecret": config.CLIENT_SECRET
+    }
     try:
-        response = requests.get(url, params=params)
+        response = requests.post(url, json=payload)
         response.raise_for_status()
         data = response.json()
-        if data.get("errcode") == 0:
-            cache["access_token"] = data["access_token"]
-            cache["access_token_expires_at"] = time.time() + data["expires_in"] - 300
-            print("重新获取了 access_token")
-            return cache["access_token"]
+        access_token = data.get("accessToken")
+        expires_in = data.get("expireIn")
+        if access_token and expires_in:
+            cache["access_token"] = access_token
+            cache["access_token_expires_at"] = time.time() + expires_in - 300
+            print("通过新版v1.0接口，重新获取了 access_token")
+            return access_token
         else:
             print(f"获取 access_token 失败: {data}")
             return None
@@ -33,20 +39,23 @@ def get_access_token():
 
 
 def get_jsapi_ticket(access_token):
-    """获取并缓存 jsapi_ticket"""
+    """获取并缓存 jsapi_ticket (v1.0 新版接口)"""
     if "jsapi_ticket" in cache and cache.get("jsapi_ticket_expires_at", 0) > time.time():
         return cache["jsapi_ticket"]
-    url = "https://oapi.dingtalk.com/get_jsapi_ticket"
-    params = {"access_token": access_token}
+
+    url = "https://api.dingtalk.com/v1.0/oauth2/jsapiTickets"
+    headers = {'x-acs-dingtalk-access-token': access_token}
     try:
-        response = requests.get(url, params=params)
+        response = requests.get(url, headers=headers)
         response.raise_for_status()
         data = response.json()
-        if data.get("errcode") == 0:
-            cache["jsapi_ticket"] = data["ticket"]
-            cache["jsapi_ticket_expires_at"] = time.time() + data["expires_in"] - 300
-            print("重新获取了 jsapi_ticket")
-            return cache["jsapi_ticket"]
+        ticket = data.get("ticket")
+        expires_in = data.get("expireIn")
+        if ticket and expires_in:
+            cache["jsapi_ticket"] = ticket
+            cache["jsapi_ticket_expires_at"] = time.time() + expires_in - 300
+            print("通过新版v1.0接口，重新获取了 jsapi_ticket")
+            return ticket
         else:
             print(f"获取 jsapi_ticket 失败: {data}")
             return None
@@ -67,37 +76,14 @@ def get_user_info_by_code(auth_code):
     if not access_token:
         return None
 
+    url = "https://api.dingtalk.com/v1.0/contact/users/me"
+    headers = {'x-acs-dingtalk-access-token': access_token}
     try:
-        # 1. code换userid
-        user_id_url = f"https://oapi.dingtalk.com/user/getuserinfo?access_token={access_token}&code={auth_code}"
-        user_id_response = requests.get(user_id_url)
-        user_id_response.raise_for_status()
-        user_id_data = user_id_response.json()
-        if user_id_data.get("errcode") != 0:
-            print(f"获取 userid 失败: {user_id_data}")
-            return None
-
-        userid = user_id_data["userid"]
-
-        # 2. userid换用户详情
-        user_detail_url = f"https://oapi.dingtalk.com/topapi/v2/user/get?access_token={access_token}"
-        detail_payload = {"userid": userid}
-        user_detail_response = requests.post(user_detail_url, json=detail_payload)
-        user_detail_response.raise_for_status()
-        user_detail_data = user_detail_response.json()
-
-        if user_detail_data.get("errcode") == 0:
-            # 构造一个和之前v1.0接口类似的返回格式
-            result = {
-                "nick": user_detail_data["result"]["name"],
-                "unionId": user_detail_data["result"]["unionid"],
-                "userId": user_detail_data["result"]["userid"]
-            }
-            return result
-        else:
-            print(f"获取用户详情失败: {user_detail_data}")
-            return None
-
+        response = requests.get(url, headers=headers)
+        response.raise_for_status()
+        user_info = response.json()
+        print(f"通过新版v1.0接口，成功获取用户信息: {user_info}")
+        return user_info
     except requests.exceptions.RequestException as e:
         print(f"获取用户信息网络请求失败: {e}")
         return None
