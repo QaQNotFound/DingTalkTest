@@ -57,6 +57,7 @@ def login():
         return jsonify({"error": "Failed to get user info from DingTalk"}), 500
 
 
+# 在 app.py 中
 @app.route('/api/samples/batch_initiate', methods=['POST'])
 def batch_initiate_samples():
     data = request.json
@@ -66,12 +67,29 @@ def batch_initiate_samples():
     if not sample_list or not initiator_userid:
         return jsonify({"error": "Missing sampleList or initiatorUserId"}), 400
 
+    # 先将数据存入数据库
     success, message = database.batch_add_samples(sample_list, initiator_userid)
 
-    if success:
-        return jsonify({"success": True, "message": message})
-    else:
+    if not success:
         return jsonify({"error": "Database operation failed", "details": message}), 500
+
+    # --- vvv 新增的通知逻辑 vvv ---
+    # 数据入库成功后，开始发送通知
+    notification_success_count = 0
+    for sample in sample_list:
+        recipient_name = sample.get('recipient')
+        # 1. 根据姓名查找UserID
+        recipient_userid = dingtalk_service.get_userid_by_name(recipient_name)
+
+        if recipient_userid:
+            # 2. 构造通知内容
+            notification_message = f"您有一个新的样品待处理。\n发起人：{dingtalk_service.get_user_info_by_code(None)['nick'] if initiator_userid else '未知'}\n请及时在样品管理应用中完善信息。"  # 这里简化了发起人姓名的获取
+            # 3. 发送通知
+            if dingtalk_service.send_work_notification(recipient_userid, notification_message):
+                notification_success_count += 1
+
+    final_message = f"{message} 已成功通知 {notification_success_count} 位接收人。"
+    return jsonify({"success": True, "message": final_message})
 
 
 if __name__ == '__main__':

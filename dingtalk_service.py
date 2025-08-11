@@ -108,3 +108,90 @@ def get_user_info_by_code(auth_code):
     except requests.exceptions.RequestException as e:
         print(f"获取用户信息网络请求失败: {e}")
         return None
+
+
+def get_all_users():
+    """获取并缓存全公司所有员工的列表"""
+    if "all_users" in cache and cache.get("all_users_expires_at", 0) > time.time():
+        return cache["all_users"]
+
+    access_token = get_access_token()
+    if not access_token:
+        return []
+
+    all_users = []
+
+    try:
+        # 1. 获取所有部门列表
+        dept_list_url = f"https://oapi.dingtalk.com/topapi/v2/department/listsub?access_token={access_token}"
+        dept_response = requests.post(dept_list_url, json={})
+        dept_response.raise_for_status()
+        departments = dept_response.json().get("result", [])
+
+        # 2. 遍历每个部门，获取该部门下的员工
+        user_list_url = f"https://oapi.dingtalk.com/topapi/v2/user/list?access_token={access_token}"
+        for dept in departments:
+            dept_id = dept["dept_id"]
+            cursor = 0
+            while True:
+                user_response = requests.post(user_list_url, json={"dept_id": dept_id, "cursor": cursor, "size": 100})
+                user_response.raise_for_status()
+                user_data = user_response.json().get("result", {})
+                all_users.extend(user_data.get("list", []))
+
+                cursor = user_data.get("next_cursor")
+                if not cursor:
+                    break
+
+        cache["all_users"] = all_users
+        cache["all_users_expires_at"] = time.time() + 600  # 缓存10分钟
+        print(f"成功获取并缓存了 {len(all_users)} 位员工信息。")
+        return all_users
+
+    except Exception as e:
+        print(f"获取全公司员工列表时出错: {e}")
+        return []
+
+
+def get_userid_by_name(name):
+    """根据员工姓名获取UserID（支持全公司范围搜索）"""
+    all_users = get_all_users()
+
+    for user in all_users:
+        if user["name"] == name:
+            print(f"成功根据姓名 '{name}' 找到了 userid: {user['userid']}")
+            return user["userid"]
+
+    print(f"警告：在全公司范围内，未能根据姓名 '{name}' 找到对应的员工。")
+    return None
+
+
+def send_work_notification(user_id, message_content):
+    """发送工作通知 (保持不变)"""
+    access_token = get_access_token()
+    if not access_token:
+        return False
+
+    url = f"https://oapi.dingtalk.com/topapi/message/corpconversation/async_send_v2?access_token={access_token}"
+    payload = {
+        "agent_id": config.AGENT_ID,
+        "userid_list": user_id,
+        "msg": {
+            "msgtype": "text",
+            "text": {
+                "content": message_content
+            }
+        }
+    }
+    try:
+        response = requests.post(url, json=payload)
+        data = response.json()
+        if data.get("errcode") == 0:
+            print(f"成功向 UserID:{user_id} 发送了工作通知。")
+            return True
+        else:
+            print(f"向 UserID:{user_id} 发送工作通知失败: {data}")
+            return False
+    except Exception as e:
+        print(f"发送工作通知时网络请求失败: {e}")
+        return False
