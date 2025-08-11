@@ -13,8 +13,11 @@
         .welcome-header { text-align: center; margin-bottom: 25px; }
         .welcome-header h2 { font-size: 22px; margin: 0; color: #333; }
         .sample-item { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 15px; padding: 15px; border: 1px solid #eee; border-radius: 6px; }
-        .sample-fields { flex-grow: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: flex-end; }
-        .form-group { margin-bottom: 0; }
+        .sample-fields { flex-grow: 1; display: flex; gap: 10px; align-items: flex-end; }
+        .form-group { margin-bottom: 0; display: flex; flex-direction: column; }
+        .form-group.recipient-group { flex: 2; min-width: 200px; }
+        .form-group.payment-group { flex: 1.5; min-width: 120px; }
+        .form-group.amount-group { flex: 1.5; min-width: 120px; }
         .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px; }
         .form-group input, .form-group select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
         .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; }
@@ -25,6 +28,7 @@
     </style>
 </head>
 <body>
+
     <div id="app">
         <div class="welcome-header">
             <h2>样品批量签收登记</h2>
@@ -32,23 +36,24 @@
         <form @submit.prevent="submitForm">
             <div v-for="(sample, index) in sampleList" :key="index" class="sample-item">
                 <div class="sample-fields">
-                    <div class="form-group">
+                    <div class="form-group recipient-group">
                         <label>样品接收人</label>
                         <input type="text" v-model="sample.recipient" placeholder="请填写或点击选择接收人">
                     </div>
-                    <div class="form-group">
+                    <div class="form-group payment-group">
                         <label>付款方式</label>
                         <select v-model="sample.paymentType">
                             <option value="prepaid">寄付</option>
                             <option value="cod">到付</option>
                         </select>
                     </div>
-                    <div class="form-group" v-if="sample.paymentType === 'prepaid'">
+                    <div class="form-group amount-group" v-if="sample.paymentType === 'prepaid'">
                         <label>付款金额 (元)</label>
                         <input type="number" v-model.number="sample.paymentAmount" placeholder="请输入金额" min="0" step="0.01">
                     </div>
                 </div>
-                <button type="button" @click="removeRow(index)" class="remove-btn" v-if="index > 0">删除</button>
+                <button type="button" @click="removeRow(index)" class="remove-btn"
+                        :style="{ visibility: index > 0 ? 'visible' : 'hidden' }">删除</button>
             </div>
             <div class="actions">
                 <button type="button" @click="addRow" class="action-btn add-btn">+ 添加一行样品</button>
@@ -56,7 +61,9 @@
             </div>
         </form>
     </div>
+
     <script>
+        // (JavaScript部分保持不变，无需修改)
         function startApp() {
             const app = Vue.createApp({
                 data() {
@@ -75,8 +82,7 @@
                         .then(response => response.json()).then(config => {
                             this.corpId = config.corpId;
                             dd.config({ agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature, jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker' ] });
-                            dd.ready(() => { this.login(); });
-                            dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); });
+                            dd.ready(() => { this.login(); }); dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); });
                         });
                     },
                     login() {
@@ -86,12 +92,8 @@
                             .then(response => response.json()).then(data => { if (data.nick) { this.userName = data.nick; this.userId = data.userId; }});
                         });
                     },
-                    addRow() {
-                        this.sampleList.push({ recipient: '', paymentType: 'prepaid', paymentAmount: null });
-                    },
-                    removeRow(index) {
-                        this.sampleList.splice(index, 1);
-                    },
+                    addRow() { this.sampleList.push({ recipient: '', paymentType: 'prepaid', paymentAmount: null }); },
+                    removeRow(index) { this.sampleList.splice(index, 1); },
                     submitForm() {
                         if (!this.userId) { alert('错误：无法获取您的用户信息，请刷新重试！'); return; }
                         for (const sample of this.sampleList) { if (!sample.recipient.trim()) { alert('请填写所有样品的接收人姓名！'); return; } }
@@ -107,14 +109,10 @@
             });
             app.mount('#app');
         }
+
         function checkDDAndStart() {
-            if (window.dd) {
-                console.log('DingTalk JSAPI (dd object) is ready. Starting Vue app.');
-                startApp();
-            } else {
-                console.log('dd object not found, waiting 50ms...');
-                setTimeout(checkDDAndStart, 50);
-            }
+            if (window.dd) { console.log('DingTalk JSAPI (dd object) is ready. Starting Vue app.'); startApp(); }
+            else { console.log('dd object not found, waiting 50ms...'); setTimeout(checkDDAndStart, 50); }
         }
         checkDDAndStart();
     </script>
