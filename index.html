@@ -26,40 +26,59 @@
         .action-btn { flex-grow: 1; padding: 12px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; }
         .add-btn { background-color: #34c759; color: white; }
         .submit-btn { background-color: #007aff; color: white; }
+        /* 新增的测试页面样式 */
+        .test-page { text-align: center; padding: 50px 20px; }
+        .test-page h1 { font-size: 28px; color: #34c759; }
+        .test-page p { color: #888; }
     </style>
 </head>
 <body>
     <div id="app">
-        <div class="welcome-header">
-            <h2>样品批量签收登记</h2>
-        </div>
-        <form @submit.prevent="submitForm">
-            <div v-for="(sample, index) in sampleList" :key="index" class="sample-item">
-                <div class="sample-fields">
-                    <div class="form-group recipient-group">
-                        <label>样品接收人</label>
-                        <input type="text" v-model="sample.recipient" placeholder="点击选择接收人" @click="selectRecipient(index)" readonly>
+
+        <!-- 视图一：前台批量登记 -->
+        <div v-if="currentView === 'front_desk_batch'">
+            <div class="welcome-header">
+                <h2>样品批量签收登记</h2>
+            </div>
+            <form @submit.prevent="submitForm">
+                <div v-for="(sample, index) in sampleList" :key="index" class="sample-item">
+                    <div class="sample-fields">
+                        <div class="form-group recipient-group">
+                            <label>样品接收人</label>
+                            <input type="text" v-model="sample.recipient" placeholder="点击选择接收人" @click="selectRecipient(index)" readonly>
+                        </div>
+                        <div class="form-group payment-group">
+                            <label>付款方式</label>
+                            <select v-model="sample.paymentType">
+                                <option value="prepaid">寄付</option>
+                                <option value="cod">到付</option>
+                            </select>
+                        </div>
+                        <div class="form-group amount-group" v-if="sample.paymentType === 'prepaid'">
+                            <label>付款金额 (元)</label>
+                            <input type="number" v-model.number="sample.paymentAmount" placeholder="请输入金额" min="0" step="0.01">
+                        </div>
                     </div>
-                    <div class="form-group payment-group">
-                        <label>付款方式</label>
-                        <select v-model="sample.paymentType">
-                            <option value="prepaid">寄付</option>
-                            <option value="cod">到付</option>
-                        </select>
-                    </div>
-                    <div class="form-group amount-group" v-if="sample.paymentType === 'prepaid'">
-                        <label>付款金额 (元)</label>
-                        <input type="number" v-model.number="sample.paymentAmount" placeholder="请输入金额" min="0" step="0.01">
-                    </div>
+                    <button type="button" @click="removeRow(index)" class="remove-btn"
+                            :style="{ visibility: index > 0 ? 'visible' : 'hidden' }">删除</button>
                 </div>
-                <button type="button" @click="removeRow(index)" class="remove-btn"
-                        :style="{ visibility: index > 0 ? 'visible' : 'hidden' }">删除</button>
+                <div class="actions">
+                    <button type="button" @click="addRow" class="action-btn add-btn">+ 添加一行样品</button>
+                    <button type="submit" class="action-btn submit-btn">提交全部</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- vvv 新增的视图二：跳转测试页面 vvv -->
+        <div v-if="currentView === 'test_jump_page'">
+            <div class="test-page">
+                <h1>✅ 跳转成功！</h1>
+                <p>这里就是样品接收人处理样品的页面。</p>
+                <p>当前任务ID是: <strong>{{ currentTaskId }}</strong></p>
+                <p>(后续我们会在这里替换成真正的表单)</p>
             </div>
-            <div class="actions">
-                <button type="button" @click="addRow" class="action-btn add-btn">+ 添加一行样品</button>
-                <button type="submit" class="action-btn submit-btn">提交全部</button>
-            </div>
-        </form>
+        </div>
+
     </div>
 
     <script>
@@ -70,7 +89,9 @@
                         userName: '...',
                         userId: null,
                         corpId: '',
-                        sampleList: [{ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }]
+                        currentView: '', // 新增：用于控制当前显示哪个视图
+                        sampleList: [{ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }],
+                        currentTaskId: null // 新增：用于存放从URL获取的任务ID
                     }
                 },
                 mounted() { this.configJSAPI(); },
@@ -81,24 +102,46 @@
                         .then(response => response.json()).then(config => {
                             this.corpId = config.corpId;
                             dd.config({ agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature, jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker' ] });
-                            dd.ready(() => { this.login(); });
+                            dd.ready(() => {
+                                // vvv 核心修改：登录和视图判断逻辑 vvv
+                                this.initializeView();
+                            });
                             dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); });
                         });
+                    },
+                    initializeView() {
+                        // 1. 解析URL参数
+                        const urlParams = new URLSearchParams(window.location.search);
+                        const view = urlParams.get('view');
+                        const taskId = urlParams.get('taskId');
+
+                        // 2. 根据URL参数决定显示哪个视图
+                        if (view === 'recipient' && taskId) {
+                            // 如果是从通知链接跳转过来的
+                            this.currentTaskId = taskId;
+                            this.currentView = 'test_jump_page';
+                        } else {
+                            // 如果是直接打开应用，显示前台批量登记页
+                            this.currentView = 'front_desk_batch';
+                        }
+                        // 无论哪个视图，都执行登录获取用户信息
+                        this.login();
                     },
                     login() {
                         dd.runtime.permission.requestAuthCode({ corpId: this.corpId })
                         .then(res => {
                             fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ authCode: res.code }) })
-                            .then(response => response.json()).then(data => { if (data.nick) { this.userName = data.nick; this.userId = data.userId; }});
+                            .then(response => response.json()).then(data => {
+                                if (data.nick) {
+                                    this.userName = data.nick;
+                                    this.userId = data.userId;
+                                }
+                            });
                         });
                     },
                     selectRecipient(index) {
                         dd.biz.contact.complexPicker({
-                            title: "选择样品接收人",
-                            corpId: this.corpId,
-                            multiple: false,
-                            limitTips: "最多选择1个联系人",
-                            maxUsers: 1,
+                            title: "选择样品接收人", corpId: this.corpId, multiple: false, limitTips: "最多选择1个联系人", maxUsers: 1,
                             onSuccess: (res) => {
                                 if (res.users && res.users.length > 0) {
                                     const user = res.users[0];
@@ -107,44 +150,24 @@
                                 }
                             },
                             onFail: (err) => {
-                                // v-- 这里是核心修改 --v
-                                // 只有在发生真实错误（而不是用户取消）时，才提示
-                                if (err.errorCode != -1) {
-                                    console.error('选人失败:', err);
-                                    alert('选择联系人失败: ' + JSON.stringify(err));
-                                }
-                                // 用户取消时(errorCode == -1)，此处为空，不做任何事
+                                if (err.errorCode != -1) { console.error('选人失败:', err); alert('选择联系人失败: ' + JSON.stringify(err)); }
                             }
                         });
                     },
                     addRow() { this.sampleList.push({ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }); },
                     removeRow(index) { if (this.sampleList.length > 1) { this.sampleList.splice(index, 1); } },
-                    // 在发送给后端的数据包里，增加一个 initiatorUserName 字段。
                     submitForm() {
-                            if (!this.userId) { alert('错误：无法获取您的用户信息，请刷新重试！'); return; }
-                            for (const sample of this.sampleList) { if (!sample.recipient.trim()) { alert('请填写所有样品的接收人姓名！'); return; } }
-
-                            // v-- 这里是核心修改 --v
-                            const payload = {
-                                sampleList: this.sampleList,
-                                initiatorUserId: this.userId,
-                                initiatorUserName: this.userName // 将当前用户名也一并打包
-                            };
-
-                            console.log('准备提交的数据:', payload);
-
-                            fetch('/api/samples/batch_initiate', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify(payload) // 发送新的数据包
-                            })
-                            .then(response => response.json()).then(data => {
-                                if (data.success) {
-                                    alert('提交成功！');
-                                    this.sampleList = [{ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }];
-                                } else { alert('提交失败: ' + (data.message || data.error)); }
-                            }).catch(error => { console.error('提交失败:', error); alert('网络请求失败，请检查后端服务。'); });
-                        }
+                        if (!this.userId) { alert('错误：无法获取您的用户信息，请刷新重试！'); return; }
+                        for (const sample of this.sampleList) { if (!sample.recipient.trim()) { alert('请填写所有样品的接收人姓名！'); return; } }
+                        const payload = { sampleList: this.sampleList, initiatorUserId: this.userId, initiatorUserName: this.userName };
+                        fetch('/api/samples/batch_initiate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+                        .then(response => response.json()).then(data => {
+                            if (data.success) {
+                                alert('提交成功！');
+                                this.sampleList = [{ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }];
+                            } else { alert('提交失败: ' + (data.message || data.error)); }
+                        }).catch(error => { console.error('提交失败:', error); alert('网络请求失败，请检查后端服务。'); });
+                    }
                 }
             });
             app.mount('#app');

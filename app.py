@@ -68,21 +68,21 @@ def batch_initiate_samples():
         return jsonify({"error": "Missing sampleList or initiatorUserId"}), 400
 
     success, message, new_ids = database.batch_add_samples(sample_list, initiator_userid)
-
     if not success:
         return jsonify({"error": "Database operation failed", "details": message}), 500
 
-    # --- 按人分组逻辑 ---
+
     samples_with_ids = list(zip(sample_list, new_ids))
+
     recipient_groups = {}
     for sample, sample_id in samples_with_ids:
         recipient_name = sample.get('recipient')
         if recipient_name:
             if recipient_name not in recipient_groups:
                 recipient_groups[recipient_name] = []
+            # 保存样品信息和它的数据库ID
             recipient_groups[recipient_name].append({'data': sample, 'id': sample_id})
 
-    # --- 遍历分组发送卡片通知 ---
     notification_success_count = 0
     for name, samples_info in recipient_groups.items():
         recipient_userid = dingtalk_service.get_userid_by_name(name)
@@ -90,7 +90,6 @@ def batch_initiate_samples():
         if recipient_userid:
             sample_count = len(samples_info)
 
-            # 1. 构造卡片通知所需的各个参数
             title = f"您有 {sample_count} 个新样品待处理"
             markdown_text = (
                 f"### 样品签收提醒\n\n"
@@ -98,10 +97,12 @@ def batch_initiate_samples():
                 f"> 请及时在样品管理应用中，补充这些样品的详细信息。"
             )
             button_title = "立即处理"
-            # 让按钮能跳转到我们的应用
-            button_url = f"dingtalk://dingtalkclient/action/open_app?appId={config.AGENT_ID}&corpId={config.CORP_ID}"
 
-            # 2. 以正确的参数调用我们最终版的卡片通知函数
+
+            first_task_id = samples_info[0]['id']
+            base_url = "https://8edb88a6547b.ngrok-free.app/"
+            button_url = f"{base_url}/?view=recipient&taskId={first_task_id}"
+
             if dingtalk_service.send_work_notification(recipient_userid, title, markdown_text, button_title,
                                                        button_url):
                 notification_success_count += 1

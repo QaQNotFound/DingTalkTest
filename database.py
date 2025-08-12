@@ -49,11 +49,7 @@ def batch_add_samples(sample_list, initiator_userid):
         conn.commit()
         conn.close()
         print(f"成功将 {len(sample_list)} 条样品数据存入数据库。IDs: {new_ids}")
-
-        # v-- 这里是核心修正：确保这里返回了三个值 --v
         return True, f"成功提交 {len(sample_list)} 条样品记录。", new_ids
-
     except Exception as e:
         print(f"数据库操作失败: {e}")
-        # v-- 异常情况下也要返回三个值，保持结构一致 --v
         return False, str(e), []
