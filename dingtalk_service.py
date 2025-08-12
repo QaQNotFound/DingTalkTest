@@ -115,26 +115,31 @@ def get_user_info_by_code(auth_code):
         return None
 
 
-# --- vvv 这里是核心修改过的函数 vvv ---
-def send_work_notification(user_id, message_content):
-    """发送纯文本工作通知（用于调试）"""
+
+def send_work_notification(user_id, title, markdown_content, button_title, button_url):
+    """发送卡片式工作通知 (使用稳定的oapi接口)"""
     access_token = get_access_token()
     if not access_token:
         return False
 
     url = f"https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2?access_token={access_token}"
 
-    # 1. 构造最简单的纯文本消息体
+    # 1. 构造卡片消息体 (字典)
     msg_content = {
-        "msgtype": "text",
-        "text": {
-            "content": message_content
+        "msgtype": "action_card",
+        "action_card": {
+            "title": title,
+            "markdown": markdown_content,
+            "single_title": button_title,
+            "single_url": button_url
         }
     }
+
+    # 2. 构造最终的payload，其中msg的值必须是JSON字符串
     payload = {
         "agent_id": config.AGENT_ID,
         "userid_list": user_id,
-        "msg": json.dumps(msg_content)  # 仍然需要转成JSON字符串
+        "msg": json.dumps(msg_content)  # 确保msg是JSON字符串
     }
 
     try:
@@ -142,11 +147,11 @@ def send_work_notification(user_id, message_content):
         response.raise_for_status()
         data = response.json()
         if data.get("errcode") == 0:
-            print(f"成功向 UserID:{user_id} 发送了【纯文本】工作通知。")
+            print(f"成功向 UserID:{user_id} 发送了oapi卡片式工作通知。")
             return True
         else:
-            print(f"向 UserID:{user_id} 发送【纯文本】工作通知失败: {data}")
+            print(f"向 UserID:{user_id} 发送oapi卡片式工作通知失败: {data}")
             return False
     except Exception as e:
-        print(f"发送【纯文本】工作通知时网络请求失败: {e}")
+        print(f"发送oapi卡片式工作通知时网络请求失败: {e}")
         return False

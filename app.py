@@ -57,7 +57,6 @@ def login():
         return jsonify({"error": "Failed to get user info from DingTalk"}), 500
 
 
-# 在 app.py 中
 @app.route('/api/samples/batch_initiate', methods=['POST'])
 def batch_initiate_samples():
     data = request.json
@@ -73,27 +72,38 @@ def batch_initiate_samples():
     if not success:
         return jsonify({"error": "Database operation failed", "details": message}), 500
 
-    # --- 按人分组逻辑 (保持不变) ---
+    # --- 按人分组逻辑 ---
+    samples_with_ids = list(zip(sample_list, new_ids))
     recipient_groups = {}
-    for sample in sample_list:
+    for sample, sample_id in samples_with_ids:
         recipient_name = sample.get('recipient')
         if recipient_name:
             if recipient_name not in recipient_groups:
-                recipient_groups[recipient_name] = 0
-            recipient_groups[recipient_name] += 1
+                recipient_groups[recipient_name] = []
+            recipient_groups[recipient_name].append({'data': sample, 'id': sample_id})
 
-    # --- vvv 这里是核心修改 vvv ---
-    # --- 遍历分组发送简化的纯文本通知 ---
+    # --- 遍历分组发送卡片通知 ---
     notification_success_count = 0
-    for name, sample_count in recipient_groups.items():
+    for name, samples_info in recipient_groups.items():
         recipient_userid = dingtalk_service.get_userid_by_name(name)
 
         if recipient_userid:
-            # 构造最简单的文本消息
-            notification_message = f"测试消息：您有 {sample_count} 个新样品待处理，由 {initiator_username} 提交。"
+            sample_count = len(samples_info)
 
-            # 调用简化版的通知函数
-            if dingtalk_service.send_work_notification(recipient_userid, notification_message):
+            # 1. 构造卡片通知所需的各个参数
+            title = f"您有 {sample_count} 个新样品待处理"
+            markdown_text = (
+                f"### 样品签收提醒\n\n"
+                f"您有 **{sample_count}** 个新的样品已由 **{initiator_username}** 签收登记。\n\n"
+                f"> 请及时在样品管理应用中，补充这些样品的详细信息。"
+            )
+            button_title = "立即处理"
+            # 让按钮能跳转到我们的应用
+            button_url = f"dingtalk://dingtalkclient/action/open_app?appId={config.AGENT_ID}&corpId={config.CORP_ID}"
+
+            # 2. 以正确的参数调用我们最终版的卡片通知函数
+            if dingtalk_service.send_work_notification(recipient_userid, title, markdown_text, button_title,
+                                                       button_url):
                 notification_success_count += 1
 
     final_message = f"{message} 已成功通知 {notification_success_count} 位接收人。"
