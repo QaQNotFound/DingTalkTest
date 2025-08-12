@@ -115,16 +115,14 @@ def get_user_info_by_code(auth_code):
         return None
 
 
-
 def send_work_notification(user_id, title, markdown_content, button_title, button_url):
-    """发送卡片式工作通知 (使用稳定的oapi接口)"""
+    """发送卡片式工作通知（已增加详细日志）"""
     access_token = get_access_token()
     if not access_token:
         return False
 
     url = f"https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2?access_token={access_token}"
 
-    # 1. 构造卡片消息体 (字典)
     msg_content = {
         "msgtype": "action_card",
         "action_card": {
@@ -135,17 +133,24 @@ def send_work_notification(user_id, title, markdown_content, button_title, butto
         }
     }
 
-    # 2. 构造最终的payload，其中msg的值必须是JSON字符串
     payload = {
         "agent_id": config.AGENT_ID,
         "userid_list": user_id,
-        "msg": json.dumps(msg_content)  # 确保msg是JSON字符串
+        "msg": json.dumps(msg_content)
     }
 
     try:
+        # --- vvv 这里是核心修改 vvv ---
+        # 在发送请求前，打印所有关键信息
+        print("----------- [发送工作通知] 实际请求数据 -----------")
+        print(f"请求 URL: {url}")
+        print(f"请求 Payload: {json.dumps(payload, indent=2, ensure_ascii=False)}")
+        print("----------------------------------------------------")
+
         response = requests.post(url, json=payload)
         response.raise_for_status()
         data = response.json()
+
         if data.get("errcode") == 0:
             print(f"成功向 UserID:{user_id} 发送了oapi卡片式工作通知。")
             return True
