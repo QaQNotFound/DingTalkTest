@@ -116,47 +116,37 @@ def get_user_info_by_code(auth_code):
 
 
 # --- vvv 这里是核心修改过的函数 vvv ---
-def send_work_notification(user_id, title, markdown_content, button_title, button_url):
-    """发送卡片式工作通知 (v1.0 新版接口)"""
+def send_work_notification(user_id, message_content):
+    """发送纯文本工作通知（用于调试）"""
     access_token = get_access_token()
     if not access_token:
         return False
 
-    url = "https://api.dingtalk.com/v1.0/message/corpConversations/asyncSend"
+    url = f"https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2?access_token={access_token}"
 
-    # 1. 新版接口要求token在header中
-    headers = {
-        'x-acs-dingtalk-access-token': access_token,
-        'Content-Type': 'application/json'
-    }
-
-    # 2. 构造新版接口要求的payload
-    payload = {
-        "agentId": config.AGENT_ID,
-        "userIds": [user_id],  # 新版要求是数组
-        "toAllUsers": False,
-        "msg": {  # 新版要求是JSON对象
-            "msgtype": "actionCard",  # 注意：这里是 actionCard
-            "actionCard": {
-                "title": title,
-                "markdown": markdown_content,
-                "singleTitle": button_title,  # 注意：这里是 singleTitle
-                "singleUrl": button_url  # 注意：这里是 singleUrl
-            }
+    # 1. 构造最简单的纯文本消息体
+    msg_content = {
+        "msgtype": "text",
+        "text": {
+            "content": message_content
         }
+    }
+    payload = {
+        "agent_id": config.AGENT_ID,
+        "userid_list": user_id,
+        "msg": json.dumps(msg_content)  # 仍然需要转成JSON字符串
     }
 
     try:
-        response = requests.post(url, headers=headers, json=payload)
+        response = requests.post(url, json=payload)
         response.raise_for_status()
         data = response.json()
-        # 新版接口成功时没有errcode，而是直接返回taskId
-        if "taskId" in data:
-            print(f"成功向 UserID:{user_id} 发送了 v1.0 卡片式工作通知，任务ID: {data['taskId']}")
+        if data.get("errcode") == 0:
+            print(f"成功向 UserID:{user_id} 发送了【纯文本】工作通知。")
             return True
         else:
-            print(f"向 UserID:{user_id} 发送 v1.0 卡片式工作通知失败: {data}")
+            print(f"向 UserID:{user_id} 发送【纯文本】工作通知失败: {data}")
             return False
     except Exception as e:
-        print(f"发送 v1.0 卡片式工作通知时网络请求失败: {e}")
+        print(f"发送【纯文本】工作通知时网络请求失败: {e}")
         return False
