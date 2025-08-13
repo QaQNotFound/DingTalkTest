@@ -106,3 +106,35 @@ def update_sample_details(task_id, details):
     except Exception as e:
         print(f"数据库更新失败: {e}")
         return False, str(e)
+
+def get_pending_samples_by_userid(user_id):
+    """根据用户ID查询其待处理的样品列表"""
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT id, initiator_userid, created_at FROM samples 
+            WHERE recipient_userid = ? AND status = ? ORDER BY created_at DESC
+        ''', (user_id, 'pending_info'))
+        samples = [dict(row) for row in cursor.fetchall()]
+        conn.close()
+        return samples
+    except Exception as e:
+        print(f"查询待办样品失败: {e}")
+        return []
+
+def get_sample_detail_by_id(task_id, user_id):
+    """根据任务ID获取单个样品的详细信息，并验证权限"""
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        # 增加 user_id 校验，确保用户只能查询自己的任务
+        cursor.execute("SELECT * FROM samples WHERE id = ? AND recipient_userid = ?", (task_id, user_id))
+        sample = cursor.fetchone()
+        conn.close()
+        return dict(sample) if sample else None
+    except Exception as e:
+        print(f"查询样品详情失败: {e}")
+        return None

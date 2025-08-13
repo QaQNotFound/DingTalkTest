@@ -127,6 +127,34 @@ def update_sample():
     else:
         return jsonify({"error": "Database update failed", "details": message}), 500
 
+@app.route('/api/samples/mytasks', methods=['GET'])
+def get_my_tasks():
+    """获取当前登录用户的待办任务列表"""
+    user_id = request.args.get('userId')  # 从前端获取当前用户的ID
+    if not user_id:
+        return jsonify({"error": "Missing userId"}), 400
+
+    tasks = database.get_pending_samples_by_userid(user_id)
+    # 为了前端显示方便，我们在这里把发起人的名字也查出来
+    for task in tasks:
+        initiator_info = dingtalk_service.get_user_detail_by_id(task['initiator_userid'])
+        task['initiator_name'] = initiator_info['name'] if initiator_info else '未知'
+    return jsonify(tasks)
+
+
+@app.route('/api/samples/detail/<int:task_id>', methods=['GET'])
+def get_task_detail(task_id):
+    """获取单个待办任务的详情"""
+    user_id = request.args.get('userId')
+    if not user_id:
+        return jsonify({"error": "Missing userId"}), 400
+
+    detail = database.get_sample_detail_by_id(task_id, user_id)
+    if detail:
+        return jsonify(detail)
+    else:
+        return jsonify({"error": "Task not found or permission denied"}), 404
+
 
 if __name__ == '__main__':
     database.init_db()

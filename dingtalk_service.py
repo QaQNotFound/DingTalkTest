@@ -160,3 +160,29 @@ def send_work_notification(user_id, title, markdown_content, button_title, butto
     except Exception as e:
         print(f"发送oapi卡片式工作通知时网络请求失败: {e}")
         return False
+
+# 在 dingtalk_service.py 文件末尾添加
+
+def get_user_detail_by_id(user_id):
+    """根据UserID获取用户详细信息"""
+    access_token = get_access_token()
+    if not access_token:
+        return None
+    try:
+        user_detail_url = f"https://oapi.dingtalk.com/topapi/v2/user/get?access_token={access_token}"
+        detail_payload = {"userid": user_id}
+        user_detail_response = requests.post(user_detail_url, json=detail_payload)
+        user_detail_response.raise_for_status()
+        user_detail_data = user_detail_response.json()
+        if user_detail_data.get("errcode") == 0:
+            # 只返回我们需要的核心信息
+            return {
+                "name": user_detail_data["result"]["name"],
+                "userid": user_detail_data["result"]["userid"]
+            }
+        else:
+            print(f"获取用户详情失败 (UserID: {user_id}): {user_detail_data}")
+            return None
+    except Exception as e:
+        print(f"获取用户详情网络请求失败: {e}")
+        return None

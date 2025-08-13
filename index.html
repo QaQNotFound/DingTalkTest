@@ -6,13 +6,14 @@
     <title>智能样品管理</title>
     <script src="https://cdn.jsdelivr.net/npm/vue@3.2.47/dist/vue.global.prod.js"></script>
     <script src="https://g.alicdn.com/dingding/dingtalk-jsapi/3.1.0/dingtalk.open.js"></script>
-    <script src='https://g.alicdn.com/code/npm/@ali/dingtalk-h5-remote-debug/0.1.3/index.js'></script>
+    <script src='https://g.alicdn.com/code/npm/@ali/dingtalk-h-remote-debug/0.1.3/index.js'></script>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; padding: 15px; background-color: #f6f6f6; }
         #app { max-width: 800px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
         .welcome-header { text-align: center; margin-bottom: 25px; }
         .welcome-header h2 { font-size: 22px; margin: 0; color: #333; }
         .welcome-header p { color: #888; margin-top: 5px; }
+        .loading-text { text-align: center; color: #888; padding: 40px 0; }
 
         /* 前台批量表单样式 */
         .sample-item { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 15px; padding: 15px; border: 1px solid #eee; border-radius: 6px; }
@@ -21,9 +22,30 @@
         .form-group.payment-group { flex: 1.5; min-width: 120px; }
         .form-group.amount-group { flex: 1.5; min-width: 120px; }
         .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; }
-        .actions { display: flex; gap: 15px; margin-top: 20px; }
-        .action-btn { flex-grow: 1; padding: 12px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; }
-        .add-btn { background-color: #34c759; color: white; }
+
+        .actions {
+            display: flex;
+            gap: 15px;
+            margin-top: 20px;
+            align-items: stretch; /* <-- 核心修正：强制子元素等高 */
+        }
+        .add-btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            font-weight: bold;
+            background-color: #34c759;
+            color: white;
+            flex-shrink: 0;
+        }
+
+        /* 待办列表样式 */
+        .task-list .task-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; border: 1px solid #eee; border-radius: 6px; margin-bottom: 10px; }
+        .task-list .task-info span { display: block; color: #666; font-size: 14px; }
+        .task-list .task-info .initiator { font-weight: bold; color: #333; }
+        .task-list .task-actions button { padding: 8px 16px; background-color: #007aff; color: white; border: none; border-radius: 4px; cursor: pointer; }
 
         /* 接收人详情表单样式 */
         .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
@@ -32,18 +54,42 @@
         .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px; }
         .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
         .form-group input[readonly] { background-color: #f0f0f0; cursor: pointer; }
-        .radio-group label { margin-right: 15px; font-weight: normal; }
-        .submit-btn { width: 100%; padding: 12px; background-color: #007aff; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; margin-top: 10px; grid-column: 1 / -1; }
+
+        .input-with-icon { position: relative; }
+        .input-with-icon input { padding-right: 40px !important; }
+        .scan-icon { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; cursor: pointer; opacity: 0.6; transition: opacity 0.2s; }
+        .scan-icon:hover { opacity: 1; }
+
+        .submit-btn { width: 100%; padding: 12px; background-color: #007aff; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; margin-top: 10px; grid-column: 1 / -1; flex-grow: 1; }
         .placeholder-text { color: #888; font-size: 14px; padding-top: 8px; }
+
+        /* “全部完成”页面样式 */
+        .all-done-page { text-align: center; padding: 60px 20px; }
+        .all-done-page .icon { font-size: 60px; color: #34c759; }
+        .all-done-page h2 { font-size: 24px; color: #333; margin-top: 20px; }
+        .all-done-page p { color: #888; }
+
+        /* 手机端适配 */
+        @media (max-width: 768px) {
+            .form-grid { grid-template-columns: 1fr; } /* 详情表单变为单列 */
+            .sample-fields { flex-direction: column; align-items: stretch; } /* 批量表单也变为单列 */
+            .sample-item { align-items: stretch; }
+            .remove-btn { height: auto; margin-top: 10px; }
+        }
     </style>
 </head>
 <body>
     <div id="app">
-        <!-- 视图一：前台批量登记 -->
-        <div v-if="currentView === 'front_desk_batch'">
-            <div class="welcome-header">
-                <h2>样品批量签收登记</h2>
-            </div>
+        <div class="welcome-header">
+            <h2 v-if="currentView === 'front_desk_batch'">样品批量签收登记</h2>
+            <h2 v-if="currentView === 'recipient_task_list'">我的待办样品</h2>
+            <h2 v-if="currentView === 'recipient_detail'">样品信息补充</h2>
+            <h2 v-if="currentView === 'all_done_page'">操作完成</h2>
+        </div>
+
+        <div v-if="isLoading" class="loading-text">正在加载应用，请稍候...</div>
+
+        <div v-if="!isLoading && currentView === 'front_desk_batch'">
             <form @submit.prevent="submitForm">
                 <div v-for="(sample, index) in sampleList" :key="index" class="sample-item">
                     <div class="sample-fields">
@@ -67,18 +113,31 @@
                             :style="{ visibility: index > 0 ? 'visible' : 'hidden' }">删除</button>
                 </div>
                 <div class="actions">
-                    <button type="button" @click="addRow" class="action-btn add-btn">+ 添加一行样品</button>
-                    <button type="submit" class="action-btn submit-btn">提交全部</button>
+                    <button type="button" @click="addRow" class="add-btn">+ 添加一行样品</button>
+                    <button type="submit" class="submit-btn">提交全部</button>
                 </div>
             </form>
         </div>
 
-        <!-- 视图二：接收人详情表单 -->
-        <div v-if="currentView === 'recipient_detail'">
-            <div class="welcome-header">
-                <h2>样品信息补充</h2>
-                <p>你好, {{ userName }}</p>
+        <div v-if="!isLoading && currentView === 'recipient_task_list'" class="task-list">
+            <div v-if="myTasks.length > 0">
+                <p>你好, {{ userName }}。以下是等待您补充信息的样品：</p>
+                <div v-for="task in myTasks" :key="task.id" class="task-item">
+                    <div class="task-info">
+                        <span class="initiator">发起人: {{ task.initiator_name || '未知' }}</span>
+                        <span>登记时间: {{ new Date(task.created_at * 1000).toLocaleString() }}</span>
+                    </div>
+                    <div class="task-actions">
+                        <button @click="viewTaskDetail(task)">处理</button>
+                    </div>
+                </div>
             </div>
+            <div v-else class="loading-text">
+                <p>太棒了，您没有待处理的样品！</p>
+            </div>
+        </div>
+
+        <div v-if="!isLoading && currentView === 'recipient_detail'">
             <form @submit.prevent="submitDetailForm">
                 <div class="form-grid">
                     <div class="form-group">
@@ -87,7 +146,14 @@
                     </div>
                     <div class="form-group">
                         <label for="trackingNumber">样品快递单号</label>
-                        <input type="text" id="trackingNumber" v-model="detailForm.trackingNumber" required placeholder="可手动输入或点击扫码">
+                        <div class="input-with-icon">
+                            <input type="text" id="trackingNumber" v-model="detailForm.trackingNumber" required placeholder="可手动输入或扫码">
+                            <img src="https://gw.alicdn.com/imgextra/i4/O1CN01XY3l5g1z5U2Jz9C4v_!!6000000006665-2-tps-64-64.png"
+                                 class="scan-icon"
+                                 @click="scanBarcode"
+                                 v-if="isMobile"
+                                 alt="扫码">
+                        </div>
                     </div>
                     <div class="form-group">
                         <label for="unitPrice">样品单价 (元)</label>
@@ -154,6 +220,13 @@
                 </div>
             </form>
         </div>
+
+        <div v-if="!isLoading && currentView === 'all_done_page'" class="all-done-page">
+            <div class="icon">✅</div>
+            <h2>太棒了！</h2>
+            <p>您已处理完所有待办样品。</p>
+            <p>本页面将在 {{ countdown }} 秒后自动关闭...</p>
+        </div>
     </div>
 
     <script>
@@ -161,25 +234,23 @@
             const app = Vue.createApp({
                 data() {
                     return {
-                        // 通用数据
+                        isLoading: true,
                         userName: '...',
                         userId: null,
                         corpId: '',
-                        currentView: 'recipient_detail', // 默认显示哪个视图
-
-                        currentTaskId: 1, // 当前正在处理的任务ID,先改1
-
-                        // 视图一：前台批量表单的数据
+                        currentView: 'front_desk_batch',
+                        currentTaskId: null,
                         sampleList: [{ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }],
-
-                        // 视图二：接收人详情表单的数据
+                        myTasks: [],
                         detailForm: {
                             sampleName: '', trackingNumber: '', unitPrice: null, quantity: 1, status: 'in_company',
                             statusDetail: '', specification: '', purpose: '', remarks: '',
                             handlerName: '', handlerUserId: '',
                             custodianName: '', custodianUserId: '',
                             userName: '', userUserId: ''
-                        }
+                        },
+                        countdown: 3,
+                        isMobile: false,
                     }
                 },
                 computed: {
@@ -192,27 +263,101 @@
                         return '';
                     }
                 },
-                mounted() { this.configJSAPI(); },
+                mounted() {
+                    const userAgent = navigator.userAgent;
+                    this.isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
+                    this.configJSAPI();
+                },
                 methods: {
                     configJSAPI() {
                         const currentUrl = window.location.href.split('#')[0];
                         fetch('/api/get_jsapi_config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: currentUrl })})
                         .then(response => response.json()).then(config => {
                             this.corpId = config.corpId;
-                            dd.config({ agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature, jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker' ] });
-                            dd.ready(() => { this.login(); });
-                            dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); });
+                            dd.config({ agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature, jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker', 'biz.navigation.close', 'biz.util.scan' ] });
+                            dd.ready(() => { this.initializeView(); });
+                            dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); this.isLoading = false; });
+                        });
+                    },
+                    initializeView() {
+                        const urlParams = new URLSearchParams(window.location.search);
+                        const view = urlParams.get('view');
+                        const taskId = urlParams.get('taskId');
+                        this.login().then(() => {
+                            if (view === 'recipient' && taskId) {
+                                this.viewTaskDetail({ id: taskId });
+                            } else {
+                                this.fetchMyTasks();
+                            }
                         });
                     },
                     login() {
-                        dd.runtime.permission.requestAuthCode({ corpId: this.corpId })
-                        .then(res => {
-                            fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ authCode: res.code }) })
-                            .then(response => response.json()).then(data => { if (data.nick) { this.userName = data.nick; this.userId = data.userId; }});
+                        return new Promise((resolve, reject) => {
+                            dd.runtime.permission.requestAuthCode({ corpId: this.corpId })
+                            .then(res => {
+                                fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ authCode: res.code }) })
+                                .then(res => res.json()).then(data => {
+                                    if (data.nick) {
+                                        this.userName = data.nick; this.userId = data.userId;
+                                        resolve();
+                                    } else { reject('Login failed'); }
+                                });
+                            }).catch(err => reject(err));
                         });
                     },
-
-                    // --- 前台批量表单的方法 ---
+                    fetchMyTasks(options = {}) {
+                        const isAfterSubmit = options.isAfterSubmit || false;
+                        this.isLoading = true;
+                        fetch(`/api/samples/mytasks?userId=${this.userId}`)
+                        .then(res => res.json())
+                        .then(tasks => {
+                            this.isLoading = false;
+                            this.myTasks = tasks;
+                            const frontDeskUserIds = ['0157411255521218866'];
+                            const isFrontDesk = frontDeskUserIds.includes(this.userId);
+                            if (tasks && tasks.length > 0) {
+                                this.currentView = 'recipient_task_list';
+                            } else if (isAfterSubmit) {
+                                this.currentView = 'all_done_page';
+                                this.startCountdownToClose();
+                            } else if (isFrontDesk) {
+                                this.currentView = 'front_desk_batch';
+                            } else {
+                                this.currentView = 'all_done_page';
+                                this.startCountdownToClose();
+                            }
+                        }).catch(() => { this.isLoading = false; });
+                    },
+                    viewTaskDetail(task) {
+                        this.isLoading = true;
+                        fetch(`/api/samples/detail/${task.id}?userId=${this.userId}`)
+                        .then(res => res.json())
+                        .then(detail => {
+                            if (detail.error) {
+                                alert(detail.error);
+                                this.fetchMyTasks();
+                                return;
+                            }
+                            this.detailForm.sampleName = detail.sample_name || '';
+                            this.detailForm.trackingNumber = detail.tracking_number || '';
+                            this.detailForm.unitPrice = detail.unit_price;
+                            this.detailForm.quantity = detail.quantity || 1;
+                            this.detailForm.status = detail.inventory_status || 'in_company';
+                            this.detailForm.statusDetail = detail.status_detail || '';
+                            this.detailForm.specification = detail.specification || '';
+                            this.detailForm.purpose = detail.purpose || '';
+                            this.detailForm.handlerName = detail.handler_name || '';
+                            this.detailForm.handlerUserId = detail.handler_userid || '';
+                            this.detailForm.custodianName = detail.custodian_name || '';
+                            this.detailForm.custodianUserId = detail.custodian_userid || '';
+                            this.detailForm.userName = detail.user_name || '';
+                            this.detailForm.userUserId = detail.user_userid || '';
+                            this.detailForm.remarks = detail.remarks || '';
+                            this.currentTaskId = task.id;
+                            this.currentView = 'recipient_detail';
+                            this.isLoading = false;
+                        }).catch(() => { this.isLoading = false; });
+                    },
                     selectRecipient(index) {
                         dd.biz.contact.complexPicker({
                             title: "选择样品接收人", corpId: this.corpId, multiple: false, maxUsers: 1,
@@ -240,8 +385,17 @@
                             } else { alert('提交失败: ' + (data.message || data.error)); }
                         }).catch(error => { alert('网络请求失败，请检查后端服务。'); });
                     },
-
-                    // --- 接收人详情表单的方法 ---
+                    scanBarcode() {
+                        dd.biz.util.scan({
+                            type: 'barCode',
+                            onSuccess: (data) => {
+                                this.detailForm.trackingNumber = data.text;
+                            },
+                            onFail: (err) => {
+                                alert('扫码失败: ' + JSON.stringify(err));
+                            }
+                        });
+                    },
                     selectDetailUser(fieldType) {
                         dd.biz.contact.complexPicker({
                             title: `选择${fieldType === 'handler' ? '经办人' : (fieldType === 'custodian' ? '保管人' : '使用人')}`,
@@ -257,27 +411,31 @@
                         });
                     },
                     submitDetailForm() {
-                        console.log("接收人提交的详细信息:", this.detailForm);
-                        // 准备提交到我们新的后端接口
                         fetch('/api/samples/update', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                taskId: this.currentTaskId, // 需要一个当前任务ID
-                                detailForm: this.detailForm
-                            })
+                            body: JSON.stringify({ taskId: this.currentTaskId, detailForm: this.detailForm })
                         })
                         .then(res => res.json())
                         .then(data => {
                             if (data.success) {
                                 alert('详细信息提交成功！');
-                                // 成功后可以切换回待办列表视图
-                                // this.currentView = 'recipient_task_list';
+                                this.fetchMyTasks({ isAfterSubmit: true });
                             } else {
                                 alert('提交失败: ' + data.details);
                             }
                         });
                     },
+                    startCountdownToClose() {
+                        this.countdown = 3;
+                        const timer = setInterval(() => {
+                            this.countdown--;
+                            if (this.countdown <= 0) {
+                                clearInterval(timer);
+                                dd.biz.navigation.close();
+                            }
+                        }, 1000);
+                    }
                 }
             });
             app.mount('#app');
