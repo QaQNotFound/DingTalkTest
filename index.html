@@ -12,29 +12,33 @@
         #app { max-width: 800px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
         .welcome-header { text-align: center; margin-bottom: 25px; }
         .welcome-header h2 { font-size: 22px; margin: 0; color: #333; }
+        .welcome-header p { color: #888; margin-top: 5px; }
+
+        /* 前台批量表单样式 */
         .sample-item { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 15px; padding: 15px; border: 1px solid #eee; border-radius: 6px; }
         .sample-fields { flex-grow: 1; display: flex; gap: 10px; align-items: flex-end; }
-        .form-group { margin-bottom: 0; display: flex; flex-direction: column; }
         .form-group.recipient-group { flex: 2; min-width: 200px; }
         .form-group.payment-group { flex: 1.5; min-width: 120px; }
         .form-group.amount-group { flex: 1.5; min-width: 120px; }
-        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px; }
-        .form-group input, .form-group select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
-        .form-group input[readonly] { background-color: #f9f9f9; cursor: pointer; }
         .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; }
         .actions { display: flex; gap: 15px; margin-top: 20px; }
         .action-btn { flex-grow: 1; padding: 12px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; }
         .add-btn { background-color: #34c759; color: white; }
-        .submit-btn { background-color: #007aff; color: white; }
-        /* 新增的测试页面样式 */
-        .test-page { text-align: center; padding: 50px 20px; }
-        .test-page h1 { font-size: 28px; color: #34c759; }
-        .test-page p { color: #888; }
+
+        /* 接收人详情表单样式 */
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group.full-width { grid-column: 1 / -1; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px; }
+        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
+        .form-group input[readonly] { background-color: #f0f0f0; cursor: pointer; }
+        .radio-group label { margin-right: 15px; font-weight: normal; }
+        .submit-btn { width: 100%; padding: 12px; background-color: #007aff; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; margin-top: 10px; grid-column: 1 / -1; }
+        .placeholder-text { color: #888; font-size: 14px; padding-top: 8px; }
     </style>
 </head>
 <body>
     <div id="app">
-
         <!-- 视图一：前台批量登记 -->
         <div v-if="currentView === 'front_desk_batch'">
             <div class="welcome-header">
@@ -69,16 +73,87 @@
             </form>
         </div>
 
-        <!-- vvv 新增的视图二：跳转测试页面 vvv -->
-        <div v-if="currentView === 'test_jump_page'">
-            <div class="test-page">
-                <h1>✅ 跳转成功！</h1>
-                <p>这里就是样品接收人处理样品的页面。</p>
-                <p>当前任务ID是: <strong>{{ currentTaskId }}</strong></p>
-                <p>(后续我们会在这里替换成真正的表单)</p>
+        <!-- 视图二：接收人详情表单 -->
+        <div v-if="currentView === 'recipient_detail'">
+            <div class="welcome-header">
+                <h2>样品信息补充</h2>
+                <p>你好, {{ userName }}</p>
             </div>
-        </div>
+            <form @submit.prevent="submitDetailForm">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="sampleName">样品名称</label>
+                        <input type="text" id="sampleName" v-model="detailForm.sampleName" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="trackingNumber">样品快递单号</label>
+                        <input type="text" id="trackingNumber" v-model="detailForm.trackingNumber" required placeholder="可手动输入或点击扫码">
+                    </div>
+                    <div class="form-group">
+                        <label for="unitPrice">样品单价 (元)</label>
+                        <input type="number" id="unitPrice" v-model.number="detailForm.unitPrice" min="0" step="0.01" placeholder="请输入单价">
+                    </div>
+                    <div class="form-group">
+                        <label for="quantity">样品数量</label>
+                        <input type="number" id="quantity" v-model.number="detailForm.quantity" min="1" placeholder="请输入数量">
+                    </div>
+                    <div class="form-group">
+                        <label for="totalAmount">样品总金额 (元)</label>
+                        <input type="text" id="totalAmount" :value="totalAmount" readonly>
+                    </div>
+                     <div class="form-group">
+                        <label for="status">在库状态</label>
+                        <select id="status" v-model="detailForm.status">
+                            <option value="in_company">在公司</option>
+                            <option value="to_factory">已寄给工厂</option>
+                            <option value="to_customer">已寄给客人</option>
+                            <option value="to_factory_proto">已寄给工厂打样</option>
+                        </select>
+                    </div>
 
+                    <div class="form-group full-width" v-if="detailForm.status !== 'in_company'">
+                        <label for="statusDetail">具体去向说明 (必填)</label>
+                        <input type="text" id="statusDetail" v-model="detailForm.statusDetail" placeholder="例如：寄给哪个工厂/客人">
+                    </div>
+
+                    <div class="form-group full-width">
+                        <label for="specification">样品规格</label>
+                        <textarea id="specification" rows="3" v-model="detailForm.specification"></textarea>
+                    </div>
+                    <div class="form-group full-width">
+                        <label for="purpose">样品用途</label>
+                        <textarea id="purpose" rows="3" v-model="detailForm.purpose"></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="handler">经办人</label>
+                        <input type="text" id="handler" v-model="detailForm.handlerName" @click="selectDetailUser('handler')" readonly required placeholder="请点击选择">
+                    </div>
+                    <div class="form-group">
+                        <label for="custodian">保管人</label>
+                        <input type="text" id="custodian" v-model="detailForm.custodianName" @click="selectDetailUser('custodian')" readonly required placeholder="请点击选择">
+                    </div>
+                    <div class="form-group">
+                        <label for="user">使用人</label>
+                        <input type="text" id="user" v-model="detailForm.userName" @click="selectDetailUser('user')" readonly required placeholder="请点击选择">
+                    </div>
+
+                    <div class="form-group full-width">
+                        <label for="remarks">备注说明</label>
+                        <textarea id="remarks" rows="3" v-model="detailForm.remarks"></textarea>
+                    </div>
+                     <div class="form-group">
+                        <label>样品图片</label>
+                        <div class="placeholder-text">(上传功能待开发)</div>
+                    </div>
+                     <div class="form-group">
+                        <label>发票/付款截图</label>
+                        <div class="placeholder-text">(上传功能待开发)</div>
+                    </div>
+                    <button type="submit" class="submit-btn">提交详细信息</button>
+                </div>
+            </form>
+        </div>
     </div>
 
     <script>
@@ -86,12 +161,35 @@
             const app = Vue.createApp({
                 data() {
                     return {
+                        // 通用数据
                         userName: '...',
                         userId: null,
                         corpId: '',
-                        currentView: '', // 新增：用于控制当前显示哪个视图
+                        currentView: 'recipient_detail', // 默认显示哪个视图
+
+                        currentTaskId: 1, // 当前正在处理的任务ID,先改1
+
+                        // 视图一：前台批量表单的数据
                         sampleList: [{ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }],
-                        currentTaskId: null // 新增：用于存放从URL获取的任务ID
+
+                        // 视图二：接收人详情表单的数据
+                        detailForm: {
+                            sampleName: '', trackingNumber: '', unitPrice: null, quantity: 1, status: 'in_company',
+                            statusDetail: '', specification: '', purpose: '', remarks: '',
+                            handlerName: '', handlerUserId: '',
+                            custodianName: '', custodianUserId: '',
+                            userName: '', userUserId: ''
+                        }
+                    }
+                },
+                computed: {
+                    totalAmount() {
+                        const price = parseFloat(this.detailForm.unitPrice);
+                        const qty = parseInt(this.detailForm.quantity);
+                        if (!isNaN(price) && !isNaN(qty) && price >= 0 && qty > 0) {
+                            return (price * qty).toFixed(2);
+                        }
+                        return '';
                     }
                 },
                 mounted() { this.configJSAPI(); },
@@ -102,46 +200,22 @@
                         .then(response => response.json()).then(config => {
                             this.corpId = config.corpId;
                             dd.config({ agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature, jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker' ] });
-                            dd.ready(() => {
-                                // vvv 核心修改：登录和视图判断逻辑 vvv
-                                this.initializeView();
-                            });
+                            dd.ready(() => { this.login(); });
                             dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); });
                         });
-                    },
-                    initializeView() {
-                        // 1. 解析URL参数
-                        const urlParams = new URLSearchParams(window.location.search);
-                        const view = urlParams.get('view');
-                        const taskId = urlParams.get('taskId');
-
-                        // 2. 根据URL参数决定显示哪个视图
-                        if (view === 'recipient' && taskId) {
-                            // 如果是从通知链接跳转过来的
-                            this.currentTaskId = taskId;
-                            this.currentView = 'test_jump_page';
-                        } else {
-                            // 如果是直接打开应用，显示前台批量登记页
-                            this.currentView = 'front_desk_batch';
-                        }
-                        // 无论哪个视图，都执行登录获取用户信息
-                        this.login();
                     },
                     login() {
                         dd.runtime.permission.requestAuthCode({ corpId: this.corpId })
                         .then(res => {
                             fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ authCode: res.code }) })
-                            .then(response => response.json()).then(data => {
-                                if (data.nick) {
-                                    this.userName = data.nick;
-                                    this.userId = data.userId;
-                                }
-                            });
+                            .then(response => response.json()).then(data => { if (data.nick) { this.userName = data.nick; this.userId = data.userId; }});
                         });
                     },
+
+                    // --- 前台批量表单的方法 ---
                     selectRecipient(index) {
                         dd.biz.contact.complexPicker({
-                            title: "选择样品接收人", corpId: this.corpId, multiple: false, limitTips: "最多选择1个联系人", maxUsers: 1,
+                            title: "选择样品接收人", corpId: this.corpId, multiple: false, maxUsers: 1,
                             onSuccess: (res) => {
                                 if (res.users && res.users.length > 0) {
                                     const user = res.users[0];
@@ -149,9 +223,7 @@
                                     this.sampleList[index].recipientUserId = user.emplId;
                                 }
                             },
-                            onFail: (err) => {
-                                if (err.errorCode != -1) { console.error('选人失败:', err); alert('选择联系人失败: ' + JSON.stringify(err)); }
-                            }
+                            onFail: (err) => { if (err.errorCode != -1) { alert('选择联系人失败: ' + JSON.stringify(err)); } }
                         });
                     },
                     addRow() { this.sampleList.push({ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }); },
@@ -166,8 +238,46 @@
                                 alert('提交成功！');
                                 this.sampleList = [{ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }];
                             } else { alert('提交失败: ' + (data.message || data.error)); }
-                        }).catch(error => { console.error('提交失败:', error); alert('网络请求失败，请检查后端服务。'); });
-                    }
+                        }).catch(error => { alert('网络请求失败，请检查后端服务。'); });
+                    },
+
+                    // --- 接收人详情表单的方法 ---
+                    selectDetailUser(fieldType) {
+                        dd.biz.contact.complexPicker({
+                            title: `选择${fieldType === 'handler' ? '经办人' : (fieldType === 'custodian' ? '保管人' : '使用人')}`,
+                            corpId: this.corpId, multiple: false, maxUsers: 1,
+                            onSuccess: (res) => {
+                                if (res.users && res.users.length > 0) {
+                                    const user = res.users[0];
+                                    this.detailForm[`${fieldType}Name`] = user.name;
+                                    this.detailForm[`${fieldType}UserId`] = user.emplId;
+                                }
+                            },
+                            onFail: (err) => { if (err.errorCode != -1) { alert('选择联系人失败: ' + JSON.stringify(err)); } }
+                        });
+                    },
+                    submitDetailForm() {
+                        console.log("接收人提交的详细信息:", this.detailForm);
+                        // 准备提交到我们新的后端接口
+                        fetch('/api/samples/update', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                taskId: this.currentTaskId, // 需要一个当前任务ID
+                                detailForm: this.detailForm
+                            })
+                        })
+                        .then(res => res.json())
+                        .then(data => {
+                            if (data.success) {
+                                alert('详细信息提交成功！');
+                                // 成功后可以切换回待办列表视图
+                                // this.currentView = 'recipient_task_list';
+                            } else {
+                                alert('提交失败: ' + data.details);
+                            }
+                        });
+                    },
                 }
             });
             app.mount('#app');

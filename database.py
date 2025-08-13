@@ -5,7 +5,7 @@ DB_NAME = 'samples.db'
 
 
 def init_db():
-    """初始化数据库，创建样品表"""
+    """初始化数据库，创建样品表（已升级）"""
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute('''
@@ -17,7 +17,25 @@ def init_db():
         payment_amount REAL,
         status TEXT NOT NULL,
         initiator_userid TEXT NOT NULL,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+
+        -- vvv 以下是为接收人详情表单新增的字段 vvv
+        sample_name TEXT,
+        tracking_number TEXT,
+        unit_price REAL,
+        quantity INTEGER,
+        specification TEXT,
+        purpose TEXT,
+        inventory_status TEXT,
+        status_detail TEXT,
+        handler_name TEXT,
+        handler_userid TEXT,
+        custodian_name TEXT,
+        custodian_userid TEXT,
+        user_name TEXT,
+        user_userid TEXT,
+        remarks TEXT,
+        updated_at INTEGER
     )
     ''')
     conn.commit()
@@ -26,7 +44,7 @@ def init_db():
 
 
 def batch_add_samples(sample_list, initiator_userid):
-    """批量添加样品记录到数据库，并返回新记录的ID列表"""
+    """批量添加样品记录到数据库"""
     try:
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
@@ -44,7 +62,7 @@ def batch_add_samples(sample_list, initiator_userid):
                 initiator_userid,
                 int(time.time())
             ))
-            new_ids.append(cursor.lastrowid)  # 记录刚刚插入行的ID
+            new_ids.append(cursor.lastrowid)
 
         conn.commit()
         conn.close()
@@ -53,3 +71,38 @@ def batch_add_samples(sample_list, initiator_userid):
     except Exception as e:
         print(f"数据库操作失败: {e}")
         return False, str(e), []
+
+
+def update_sample_details(task_id, details):
+    """根据任务ID，更新样品的详细信息"""
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+        cursor.execute('''
+            UPDATE samples SET
+                sample_name = ?, tracking_number = ?, unit_price = ?, quantity = ?,
+                specification = ?, purpose = ?, inventory_status = ?, status_detail = ?,
+                handler_name = ?, handler_userid = ?, custodian_name = ?, custodian_userid = ?,
+                user_name = ?, user_userid = ?, remarks = ?,
+                status = ?, updated_at = ?
+            WHERE id = ?
+        ''', (
+            details.get('sampleName'), details.get('trackingNumber'), details.get('unitPrice'), details.get('quantity'),
+            details.get('specification'), details.get('purpose'), details.get('status'), details.get('statusDetail'),
+            details.get('handlerName'), details.get('handlerUserId'), details.get('custodianName'),
+            details.get('custodianUserId'),
+            details.get('userName'), details.get('userUserId'), details.get('remarks'),
+            'completed',  # 更新后状态变为已完成
+            int(time.time()),
+            task_id
+        ))
+
+        # v-- 这里是核心修正：在关闭连接前，提交（保存）修改 --v
+        conn.commit()
+
+        conn.close()
+        print(f"成功更新了样品ID: {task_id} 的数据。")
+        return True, "更新成功"
+    except Exception as e:
+        print(f"数据库更新失败: {e}")
+        return False, str(e)

@@ -110,6 +110,24 @@ def batch_initiate_samples():
     final_message = f"{message} 已成功通知 {notification_success_count} 位接收人。"
     return jsonify({"success": True, "message": final_message})
 
+@app.route('/api/samples/update', methods=['POST'])
+def update_sample():
+    """接收人提交补充的样品详情"""
+    data = request.json
+    task_id = data.get('taskId')
+    details = data.get('detailForm')
+
+    if not task_id or not details:
+        return jsonify({"error": "Missing taskId or detailForm"}), 400
+
+    success, message = database.update_sample_details(task_id, details)
+
+    if success:
+        return jsonify({"success": True, "message": message})
+    else:
+        return jsonify({"error": "Database update failed", "details": message}), 500
+
+
 if __name__ == '__main__':
     database.init_db()
     app.run(host='0.0.0.0', port=5000, debug=True)
