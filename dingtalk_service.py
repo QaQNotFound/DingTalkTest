@@ -12,8 +12,10 @@ cache={}
 # ... (get_access_token, get_jsapi_ticket, etc. 函数保持不变) ...
 
 def get_access_token():
+    """获取并缓存 access_token (使用稳定的oapi接口)"""
     if "access_token" in cache and cache.get("access_token_expires_at", 0) > time.time():
         return cache["access_token"]
+
     url = "https://oapi.dingtalk.com/gettoken"
     params = {"appkey": config.CLIENT_ID, "appsecret": config.CLIENT_SECRET}
     try:
@@ -21,10 +23,12 @@ def get_access_token():
         response.raise_for_status()
         data = response.json()
         if data.get("errcode") == 0:
-            cache["access_token"] = data["access_token"]
-            cache["access_token_expires_at"] = time.time() + data["expires_in"] - 300
-            print("重新获取了 access_token")
-            return cache["access_token"]
+            access_token = data["access_token"]
+            expires_in = data["expires_in"]
+            cache["access_token"] = access_token
+            cache["access_token_expires_at"] = time.time() + expires_in - 300
+            print("通过oapi接口，获取了 access_token")
+            return access_token
         else:
             print(f"获取 access_token 失败: {data}")
             return None
@@ -34,6 +38,7 @@ def get_access_token():
 
 
 def get_jsapi_ticket(access_token):
+    """获取并缓存 jsapi_ticket (使用稳定的oapi接口)"""
     if "jsapi_ticket" in cache and cache.get("jsapi_ticket_expires_at", 0) > time.time():
         return cache["jsapi_ticket"]
     url = "https://oapi.dingtalk.com/get_jsapi_ticket"
@@ -43,10 +48,12 @@ def get_jsapi_ticket(access_token):
         response.raise_for_status()
         data = response.json()
         if data.get("errcode") == 0:
-            cache["jsapi_ticket"] = data["ticket"]
-            cache["jsapi_ticket_expires_at"] = time.time() + data["expires_in"] - 300
-            print("重新获取了 jsapi_ticket")
-            return cache["jsapi_ticket"]
+            ticket = data["ticket"]
+            expires_in = data["expires_in"]
+            cache["jsapi_ticket"] = ticket
+            cache["jsapi_ticket_expires_at"] = time.time() + expires_in - 300
+            print("通过oapi接口，获取了 jsapi_ticket")
+            return ticket
         else:
             print(f"获取 jsapi_ticket 失败: {data}")
             return None
@@ -116,7 +123,6 @@ def get_user_info_by_code(auth_code):
 
 
 def send_work_notification(user_id, title, markdown_content, button_title, button_url):
-    """发送卡片式工作通知（已增加详细日志）"""
     access_token = get_access_token()
     if not access_token:
         return False
@@ -136,21 +142,13 @@ def send_work_notification(user_id, title, markdown_content, button_title, butto
     payload = {
         "agent_id": config.AGENT_ID,
         "userid_list": user_id,
-        "msg": json.dumps(msg_content)
+        "msg": msg_content  # <-- 核心修正：直接传递字典对象，不再使用json.dumps()
     }
 
     try:
-        # --- vvv 这里是核心修改 vvv ---
-        # 在发送请求前，打印所有关键信息
-        print("----------- [发送工作通知] 实际请求数据 -----------")
-        print(f"请求 URL: {url}")
-        print(f"请求 Payload: {json.dumps(payload, indent=2, ensure_ascii=False)}")
-        print("----------------------------------------------------")
-
         response = requests.post(url, json=payload)
         response.raise_for_status()
         data = response.json()
-
         if data.get("errcode") == 0:
             print(f"成功向 UserID:{user_id} 发送了oapi卡片式工作通知。")
             return True
@@ -161,7 +159,6 @@ def send_work_notification(user_id, title, markdown_content, button_title, butto
         print(f"发送oapi卡片式工作通知时网络请求失败: {e}")
         return False
 
-# 在 dingtalk_service.py 文件末尾添加
 
 def get_user_detail_by_id(user_id):
     """根据UserID获取用户详细信息"""

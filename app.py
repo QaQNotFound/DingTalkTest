@@ -100,7 +100,7 @@ def batch_initiate_samples():
 
 
             first_task_id = samples_info[0]['id']
-            base_url = "https://8edb88a6547b.ngrok-free.app/"
+            base_url = "https://edde5d1d946c.ngrok-free.app//"
             button_url = f"{base_url}/?view=recipient&taskId={first_task_id}"
 
             if dingtalk_service.send_work_notification(recipient_userid, title, markdown_text, button_title,
