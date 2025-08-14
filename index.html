@@ -13,33 +13,14 @@
         .welcome-header { text-align: center; margin-bottom: 25px; }
         .welcome-header h2 { font-size: 22px; margin: 0; color: #333; }
         .welcome-header p { color: #888; margin-top: 5px; }
-
-        /* --- vvv 核心样式 vvv --- */
         .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px 20px; }
         .form-group { margin-bottom: 0; }
         .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px; }
         .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
-
-        /* 扫码图标样式 */
         .input-with-icon { position: relative; }
         .input-with-icon input { padding-right: 40px !important; }
-        .scan-icon {
-            position: absolute;
-            right: 10px;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 24px;
-            height: 24px;
-            cursor: pointer;
-            opacity: 0.8;
-            transition: opacity 0.2s;
-        }
-        .scan-icon:hover { opacity: 1; }
-
-        /* 通用的提交按钮样式，主要用于详情页等独立表单 */
-        .submit-btn {width: 100%;padding: 12px;background-color: #007aff;color: white;border: none;border-radius: 4px;font-size: 16px;cursor: pointer;font-weight: bold;margin-top: 10px;grid-column: 1 / -1;}
-
-        /* 前台批量表单样式 */
+        .scan-icon { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; cursor: pointer; color: #555; }
+        .submit-btn { width: 100%; padding: 12px; background-color: #007aff; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; margin-top: 10px; grid-column: 1 / -1; }
         .sample-item { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; padding: 15px; border: 1px solid #eee; border-radius: 6px; }
         .sample-fields { flex-grow: 1; display: flex; gap: 10px; align-items: center; }
         .form-group input[readonly] { background-color: #f0f0f0; cursor: pointer; }
@@ -49,45 +30,24 @@
         .form-group.amount-group { flex: 1; min-width: 100px;}
         .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; flex-shrink: 0; }
         .actions { display: flex; gap: 15px; margin-top: 20px; align-items: stretch; }
+        .actions .add-btn { flex-grow: 3; padding: 12px 20px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; background-color: #34c759; color: white; }
+        .actions .submit-btn { flex-grow: 1; width: auto; margin-top: 0; grid-column: auto; }
 
-        /* === [V3 修改] 使用更精确的CSS选择器来调整按钮宽度 === */
-        .actions .add-btn {
-            flex-grow: 3; /* “添加”按钮占据更多空间 */
-            padding: 12px 20px;
-            border: none;
-            border-radius: 4px;
-            font-size: 16px;
-            cursor: pointer;
-            font-weight: bold;
-            background-color: #34c759;
-            color: white;
-        }
-
-        /* 精确指定actions容器内的submit-btn，并覆盖通用样式 */
-        .actions .submit-btn {
-            flex-grow: 1; /* “提交”按钮占据较少空间 */
-            width: auto; /* 关键：重置宽度，让flex-grow生效 */
-            margin-top: 0; /* 关键：重置外边距 */
-            grid-column: auto; /* 关键：重置网格布局属性 */
-        }
-
-        /* 待办列表样式 */
+        /* 待办列表样式优化 */
         .task-list .task-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; border: 1px solid #eee; border-radius: 6px; margin-bottom: 10px; }
+        .task-list .task-info { display: flex; flex-direction: column; gap: 5px; }
         .task-list .task-info span { display: block; color: #666; font-size: 14px; }
         .task-list .task-info .initiator { font-weight: bold; color: #333; }
+        .task-list .task-info .tracking-number { font-size: 13px; color: #888; }
         .task-list .task-actions button { padding: 8px 16px; background-color: #007aff; color: white; border: none; border-radius: 4px; cursor: pointer; }
 
-        /* 接收人详情表单样式 */
         .form-group.full-width { grid-column: 1 / -1; }
         .placeholder-text { color: #888; font-size: 14px; padding-top: 8px; }
-
-        /* “全部完成”页面样式 */
         .all-done-page { text-align: center; padding: 60px 20px; }
         .all-done-page .icon { font-size: 60px; color: #34c759; }
         .all-done-page h2 { font-size: 24px; color: #333; margin-top: 20px; }
         .all-done-page p { color: #888; }
-        .loading-text {text-align: center;padding: 40px 0;color: #888;}
-        /* 手机端适配 */
+        .loading-text { text-align: center; padding: 40px 0; color: #888; }
         @media (max-width: 768px) {
             .form-grid { grid-template-columns: 1fr; }
             .sample-item { flex-direction: column; align-items: stretch; }
@@ -119,8 +79,7 @@
                             <label>快递单号</label>
                             <div class="input-with-icon">
                                 <input type="text" v-model="sample.trackingNumber" placeholder="可手动输入或扫码">
-                                <img src="Pic/scan.png"
-                                     class="scan-icon" @click="scanBarcodeForRow(index)" v-if="isMobile" alt="扫码">
+                                <img src="Pic/scan.png" class="scan-icon" @click="scanBarcodeForRow(index)" v-if="isMobile" alt="扫码">
                             </div>
                         </div>
                         <div class="form-group payment-group">
@@ -151,6 +110,7 @@
                 <div v-for="task in myTasks" :key="task.id" class="task-item">
                     <div class="task-info">
                         <span class="initiator">发起人: {{ task.initiator_name || '未知' }}</span>
+                        <span class="tracking-number">快递单号: {{ task.tracking_number || '未填写' }}</span>
                         <span>登记时间: {{ new Date(task.created_at * 1000).toLocaleString() }}</span>
                     </div>
                     <div class="task-actions">
@@ -174,8 +134,7 @@
                         <label for="trackingNumber">样品快递单号</label>
                         <div class="input-with-icon">
                             <input type="text" id="trackingNumber" v-model="detailForm.trackingNumber" readonly style="background-color:#eee;">
-                            <img src="Pic/scan.png"
-                                 class="scan-icon" @click="scanBarcode" v-if="isMobile" alt="扫码">
+                            <img src="Pic/scan.png" class="scan-icon" @click="scanBarcode" v-if="isMobile" alt="扫码">
                         </div>
                     </div>
                     <div class="form-group">
@@ -299,15 +258,9 @@
                         });
                     },
                     initializeView() {
-                        const urlParams = new URLSearchParams(window.location.search);
-                        const view = urlParams.get('view');
-                        const taskId = urlParams.get('taskId');
                         this.login().then(() => {
-                            if (view === 'recipient' && taskId) {
-                                this.viewTaskDetail({ id: taskId });
-                            } else {
-                                this.fetchMyTasks();
-                            }
+                            // 统一调用此函数，它内部会处理所有视图切换逻辑
+                            this.fetchMyTasks();
                         });
                     },
                     login() {
@@ -334,6 +287,8 @@
                             this.myTasks = tasks;
                             const frontDeskUserIds = ['0157411255521218866'];
                             const isFrontDesk = frontDeskUserIds.includes(this.userId);
+
+                            // 核心视图判断逻辑
                             if (tasks && tasks.length > 0) {
                                 this.currentView = 'recipient_task_list';
                             } else if (isAfterSubmit) {

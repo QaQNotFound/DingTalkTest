@@ -13,11 +13,8 @@ CORS(app)  # 启用CORS
 def index():
     return send_from_directory('.', 'index.html')
 
-# 新增一个路由，用于提供 'Pic' 文件夹下的静态文件
-# 当浏览器请求 /Pic/scan.png 时，这个函数会被触发
 @app.route('/Pic/<path:filename>')
 def serve_pic(filename):
-    # Flask会从名为 'Pic' 的文件夹中寻找并返回请求的文件
     return send_from_directory('Pic', filename)
 
 @app.route('/api/get_jsapi_config', methods=['POST'])
@@ -86,7 +83,6 @@ def batch_initiate_samples():
         if recipient_name:
             if recipient_name not in recipient_groups:
                 recipient_groups[recipient_name] = []
-            # 保存样品信息和它的数据库ID
             recipient_groups[recipient_name].append({'data': sample, 'id': sample_id})
 
     notification_success_count = 0
@@ -104,11 +100,10 @@ def batch_initiate_samples():
             )
             button_title = "立即处理"
 
-
-            first_task_id = samples_info[0]['id']
-            # 注意：这里的URL是硬编码的，实际部署时需要修改
-            base_url = "https://edde5d1d946c.ngrok-free.app//"
-            button_url = f"{base_url}/?view=recipient&taskId={first_task_id}"
+            # === [修改] 更新了通知的跳转链接 ===
+            # 不再携带taskId，确保用户总是先看到待办列表
+            base_url = "https://edde5d1d946c.ngrok-free.app//" # 注意：这里的URL是硬编码的
+            button_url = f"{base_url}?view=recipient"
 
             if dingtalk_service.send_work_notification(recipient_userid, title, markdown_text, button_title,
                                                        button_url):
@@ -119,7 +114,6 @@ def batch_initiate_samples():
 
 @app.route('/api/samples/update', methods=['POST'])
 def update_sample():
-    """接收人提交补充的样品详情"""
     data = request.json
     task_id = data.get('taskId')
     details = data.get('detailForm')
@@ -136,13 +130,11 @@ def update_sample():
 
 @app.route('/api/samples/mytasks', methods=['GET'])
 def get_my_tasks():
-    """获取当前登录用户的待办任务列表"""
-    user_id = request.args.get('userId')  # 从前端获取当前用户的ID
+    user_id = request.args.get('userId')
     if not user_id:
         return jsonify({"error": "Missing userId"}), 400
 
     tasks = database.get_pending_samples_by_userid(user_id)
-    # 为了前端显示方便，我们在这里把发起人的名字也查出来
     for task in tasks:
         initiator_info = dingtalk_service.get_user_detail_by_id(task['initiator_userid'])
         task['initiator_name'] = initiator_info['name'] if initiator_info else '未知'
@@ -151,7 +143,6 @@ def get_my_tasks():
 
 @app.route('/api/samples/detail/<int:task_id>', methods=['GET'])
 def get_task_detail(task_id):
-    """获取单个待办任务的详情"""
     user_id = request.args.get('userId')
     if not user_id:
         return jsonify({"error": "Missing userId"}), 400

@@ -50,7 +50,6 @@ def batch_add_samples(sample_list, initiator_userid):
         cursor = conn.cursor()
         new_ids = []
         for sample in sample_list:
-            # 在INSERT语句中增加了 tracking_number 字段
             cursor.execute('''
                 INSERT INTO samples (recipient_name, recipient_userid, payment_type, payment_amount, status, initiator_userid, created_at, tracking_number)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -62,7 +61,7 @@ def batch_add_samples(sample_list, initiator_userid):
                 'pending_info',
                 initiator_userid,
                 int(time.time()),
-                sample.get('trackingNumber') # 从前端提交的数据中获取快递单号
+                sample.get('trackingNumber')
             ))
             new_ids.append(cursor.lastrowid)
 
@@ -94,7 +93,7 @@ def update_sample_details(task_id, details):
             details.get('handlerName'), details.get('handlerUserId'), details.get('custodianName'),
             details.get('custodianUserId'),
             details.get('userName'), details.get('userUserId'), details.get('remarks'),
-            'completed',  # 更新后状态变为已完成
+            'completed',
             int(time.time()),
             task_id
         ))
@@ -113,8 +112,9 @@ def get_pending_samples_by_userid(user_id):
         conn = sqlite3.connect(DB_NAME)
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
+        # 在SELECT语句中增加了 tracking_number
         cursor.execute('''
-            SELECT id, initiator_userid, created_at FROM samples 
+            SELECT id, initiator_userid, created_at, tracking_number FROM samples 
             WHERE recipient_userid = ? AND status = ? ORDER BY created_at DESC
         ''', (user_id, 'pending_info'))
         samples = [dict(row) for row in cursor.fetchall()]
@@ -130,7 +130,6 @@ def get_sample_detail_by_id(task_id, user_id):
         conn = sqlite3.connect(DB_NAME)
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
-        # 增加 user_id 校验，确保用户只能查询自己的任务
         cursor.execute("SELECT * FROM samples WHERE id = ? AND recipient_userid = ?", (task_id, user_id))
         sample = cursor.fetchone()
         conn.close()
