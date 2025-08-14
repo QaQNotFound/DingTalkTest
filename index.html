@@ -9,17 +9,20 @@
     <script src='https://g.alicdn.com/code/npm/@ali/dingtalk-h5-remote-debug/0.1.3/index.js'></script>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; padding: 15px; background-color: #f6f6f6; }
-        #app { max-width: 900px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        #app { max-width: 900px; /* 稍微加宽以容纳更多内容 */ margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
         .welcome-header { text-align: center; margin-bottom: 25px; }
         .welcome-header h2 { font-size: 22px; margin: 0; color: #333; }
         .welcome-header p { color: #888; margin-top: 5px; }
         .loading-text { text-align: center; color: #888; padding: 40px 0; }
+
+        /* 前台批量表单样式 */
         .sample-item { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; padding: 15px; border: 1px solid #eee; border-radius: 6px; }
         .sample-fields { flex-grow: 1; display: flex; gap: 10px; align-items: center; }
         .form-group { margin-bottom: 0; }
         .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px; }
-        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
+        .form-group input, .form-group select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
         .form-group input[readonly] { background-color: #f0f0f0; cursor: pointer; }
+        /* 调整flex比例以容纳4个字段 */
         .form-group.recipient-group { flex: 1.8; min-width: 180px; }
         .form-group.tracking-group { flex: 2; min-width: 200px; }
         .form-group.payment-group { flex: 1; min-width: 100px;}
@@ -28,21 +31,30 @@
         .input-with-icon input { padding-right: 40px !important; }
         .scan-icon { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; cursor: pointer; opacity: 0.6; transition: opacity 0.2s; }
         .scan-icon:hover { opacity: 1; }
+
         .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; flex-shrink: 0; }
         .actions { display: flex; gap: 15px; margin-top: 20px; align-items: stretch; }
         .add-btn { flex-grow: 2; padding: 12px 20px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; background-color: #34c759; color: white; }
         .submit-btn { flex-grow: 1; padding: 12px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; background-color: #007aff; color: white; }
+
+        /* 待办列表样式 */
         .task-list .task-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; border: 1px solid #eee; border-radius: 6px; margin-bottom: 10px; }
         .task-list .task-info span { display: block; color: #666; font-size: 14px; }
         .task-list .task-info .initiator { font-weight: bold; color: #333; }
         .task-list .task-actions button { padding: 8px 16px; background-color: #007aff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+
+        /* 接收人详情表单样式 */
         .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
         .form-group.full-width { grid-column: 1 / -1; }
         .placeholder-text { color: #888; font-size: 14px; padding-top: 8px; }
+
+        /* “全部完成”页面样式 */
         .all-done-page { text-align: center; padding: 60px 20px; }
         .all-done-page .icon { font-size: 60px; color: #34c759; }
         .all-done-page h2 { font-size: 24px; color: #333; margin-top: 20px; }
         .all-done-page p { color: #888; }
+
+        /* 手机端适配 */
         @media (max-width: 768px) {
             .form-grid { grid-template-columns: 1fr; }
             .sample-item { flex-direction: column; align-items: stretch; }
@@ -345,7 +357,9 @@
                             onFail: (err) => { if (err.errorCode != -1) { alert('选择联系人失败: ' + JSON.stringify(err)); } }
                         });
                     },
-                    addRow() { this.sampleList.push({ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null }); },
+                    addRow() {
+                        this.sampleList.push({ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null });
+                    },
                     removeRow(index) { if (this.sampleList.length > 1) { this.sampleList.splice(index, 1); } },
                     submitForm() {
                         if (!this.userId) { alert('错误：无法获取您的用户信息，请刷新重试！'); return; }

@@ -18,10 +18,9 @@ def init_db():
         status TEXT NOT NULL,
         initiator_userid TEXT NOT NULL,
         created_at INTEGER NOT NULL,
+        tracking_number TEXT, -- 新增字段
 
-        -- vvv 以下是为接收人详情表单新增的字段 vvv
         sample_name TEXT,
-        tracking_number TEXT,
         unit_price REAL,
         quantity INTEGER,
         specification TEXT,
@@ -51,13 +50,14 @@ def batch_add_samples(sample_list, initiator_userid):
         new_ids = []
         for sample in sample_list:
             cursor.execute('''
-                INSERT INTO samples (recipient_name, recipient_userid, payment_type, payment_amount, status, initiator_userid, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO samples (recipient_name, recipient_userid, payment_type, payment_amount, tracking_number, status, initiator_userid, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 sample.get('recipient'),
                 sample.get('recipientUserId'),
                 sample.get('paymentType'),
                 sample.get('paymentAmount'),
+                sample.get('trackingNumber'),  # 新增数据
                 'pending_info',
                 initiator_userid,
                 int(time.time())
