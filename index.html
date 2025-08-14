@@ -44,10 +44,12 @@
         .task-list .task-info .tracking-number { font-size: 13px; color: #888; }
         .task-list .task-actions button { padding: 8px 16px; background-color: #007aff; color: white; border: none; border-radius: 4px; cursor: pointer; }
         .form-group.full-width { grid-column: 1 / -1; }
-        .image-uploader { margin-top: 5px; }
-        .image-preview { max-width: 150px; max-height: 150px; border-radius: 6px; border: 1px solid #ddd; cursor: pointer; object-fit: cover; margin-bottom: 10px; display: block; }
-        .upload-btn { display: inline-block; padding: 8px 16px; background-color: #f0f0f0; color: #333; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; }
-        .upload-btn:hover { background-color: #e8e8e8; }
+        .image-uploader-grid { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 5px; }
+        .image-thumbnail-wrapper { position: relative; width: 80px; height: 80px; }
+        .image-thumbnail { width: 100%; height: 100%; border-radius: 6px; border: 1px solid #ddd; object-fit: cover; cursor: pointer; }
+        .delete-image-btn { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; background-color: rgba(0,0,0,0.6); color: white; border: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; cursor: pointer; line-height: 20px; }
+        .add-image-btn { width: 80px; height: 80px; border: 2px dashed #ccc; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #ccc; font-size: 30px; cursor: pointer; background-color: #f9f9f9; }
+        .add-image-btn:hover { border-color: #aaa; color: #aaa; }
         .all-done-page { text-align: center; padding: 60px 20px; }
         .all-done-page .icon { font-size: 60px; color: #34c759; }
         .all-done-page h2 { font-size: 24px; color: #333; margin-top: 20px; }
@@ -85,7 +87,8 @@
                         <div class="form-group tracking-group">
                             <label>快递单号</label>
                             <div class="input-with-icon">
-                                <input type="text" v-model="sample.trackingNumber" placeholder="可手动输入或扫码">
+                                <!-- === [核心修改] 增加 maxlength 属性 === -->
+                                <input type="text" v-model="sample.trackingNumber" placeholder="可手动输入或扫码" maxlength="20">
                                 <img src="Pic/scan.png" class="scan-icon" @click="scanBarcodeForRow(index)" v-if="isMobile" alt="扫码">
                             </div>
                         </div>
@@ -195,18 +198,24 @@
                         <label for="remarks">备注说明</label>
                         <textarea id="remarks" rows="3" v-model="detailForm.remarks"></textarea>
                     </div>
-                    <div class="form-group">
-                        <label>样品图片</label>
-                        <div class="image-uploader">
-                            <img v-if="detailForm.sample_image" :src="detailForm.sample_image" @click="previewImage(detailForm.sample_image)" class="image-preview">
-                            <button type="button" @click="uploadImage('sample')" class="upload-btn">{{ detailForm.sample_image ? '重新上传' : '上传图片' }}</button>
+                    <div class="form-group full-width">
+                        <label>样品图片 (最多5张)</label>
+                        <div class="image-uploader-grid">
+                            <div v-for="(img, index) in detailForm.sample_image" :key="img" class="image-thumbnail-wrapper">
+                                <img :src="img" @click="previewImage(detailForm.sample_image, index)" class="image-thumbnail">
+                                <button type="button" @click="removeImage('sample', index)" class="delete-image-btn">×</button>
+                            </div>
+                            <div v-if="detailForm.sample_image.length < 5" @click="uploadImage('sample')" class="add-image-btn">+</div>
                         </div>
                     </div>
-                     <div class="form-group">
-                        <label>发票/付款截图</label>
-                        <div class="image-uploader">
-                            <img v-if="detailForm.invoice_image" :src="detailForm.invoice_image" @click="previewImage(detailForm.invoice_image)" class="image-preview">
-                            <button type="button" @click="uploadImage('invoice')" class="upload-btn">{{ detailForm.invoice_image ? '重新上传' : '上传图片' }}</button>
+                     <div class="form-group full-width">
+                        <label>发票/付款截图 (最多5张)</label>
+                        <div class="image-uploader-grid">
+                            <div v-for="(img, index) in detailForm.invoice_image" :key="img" class="image-thumbnail-wrapper">
+                                <img :src="img" @click="previewImage(detailForm.invoice_image, index)" class="image-thumbnail">
+                                <button type="button" @click="removeImage('invoice', index)" class="delete-image-btn">×</button>
+                            </div>
+                            <div v-if="detailForm.invoice_image.length < 5" @click="uploadImage('invoice')" class="add-image-btn">+</div>
                         </div>
                     </div>
                     <button type="submit" class="submit-btn">提交详细信息</button>
@@ -232,7 +241,7 @@
                         userId: null,
                         userRole: null,
                         corpId: '',
-                        currentView: null, // 初始视图状态设为null，等待加载后决定
+                        currentView: null,
                         currentTaskId: null,
                         sampleList: [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null }],
                         myTasks: [],
@@ -242,13 +251,18 @@
                             handlerName: '', handlerUserId: '',
                             custodianName: '', custodianUserId: '',
                             userName: '', userUserId: '',
-                            sample_image: null,
-                            invoice_image: null
+                            sample_image: [],
+                            invoice_image: []
                         },
                         countdown: 3,
                         isMobile: false,
                         isSubmitting: false,
-                        toast: { show: false, message: '', type: 'success' }
+                        toast: {
+                            show: false,
+                            message: '',
+                            type: 'success',
+                            timeoutId: null
+                        }
                     }
                 },
                 computed: {
@@ -267,11 +281,21 @@
                     this.configJSAPI();
                 },
                 methods: {
-                    showToast(message, type = 'success') {
+                    showToast(message, type = 'success', duration = 3000) {
+                        if (this.toast.timeoutId) {
+                            clearTimeout(this.toast.timeoutId);
+                        }
+
                         this.toast.message = message;
                         this.toast.type = type;
                         this.toast.show = true;
-                        setTimeout(() => { this.toast.show = false; }, 3000);
+
+                        if (duration > 0) {
+                            this.toast.timeoutId = setTimeout(() => {
+                                this.toast.show = false;
+                                this.toast.timeoutId = null;
+                            }, duration);
+                        }
                     },
                     configJSAPI() {
                         const currentUrl = window.location.href.split('#')[0];
@@ -387,8 +411,8 @@
                             this.detailForm.userName = detail.user_name || '';
                             this.detailForm.userUserId = detail.user_userid || '';
                             this.detailForm.remarks = detail.remarks || '';
-                            this.detailForm.sample_image = detail.sample_image || null;
-                            this.detailForm.invoice_image = detail.invoice_image || null;
+                            this.detailForm.sample_image = detail.sample_image || [];
+                            this.detailForm.invoice_image = detail.invoice_image || [];
 
                             this.currentTaskId = task.id;
                             this.currentView = 'recipient_detail';
@@ -432,10 +456,18 @@
                             this.isSubmitting = false;
                         });
                     },
+                    // === [核心修改] 增加扫码后长度校验和截断 ===
                     scanBarcodeForRow(index) {
                         dd.biz.util.scan({
                             type: 'barCode',
-                            onSuccess: (data) => { this.sampleList[index].trackingNumber = data.text; },
+                            onSuccess: (data) => {
+                                let scannedText = data.text || '';
+                                if (scannedText.length > 20) {
+                                    scannedText = scannedText.substring(0, 20);
+                                    this.showToast('单号超长，已自动截取前20位', 'error');
+                                }
+                                this.sampleList[index].trackingNumber = scannedText;
+                            },
                             onFail: (err) => { this.showToast('扫码失败', 'error'); }
                         });
                     },
@@ -495,15 +527,13 @@
                         dd.biz.util.chooseImage({
                             multiple: false,
                             onSuccess: (result) => {
-                                if (!result || result.length === 0) {
+                                if (!result || !result.filePaths || result.filePaths.length === 0) {
                                     return;
                                 }
-                                const localImagePath = result[0];
-                                this.showToast('图片已选择，正在上传...', 'success');
+                                const localImagePath = result.filePaths[0];
+                                this.showToast('图片已选择，正在上传...', 'success', 0);
 
                                 const uploadUrl = `${window.location.origin}/api/samples/upload_direct?taskId=${this.currentTaskId}&imageType=${imageType}`;
-
-                                console.log("即将上传到URL:", uploadUrl);
 
                                 dd.biz.util.uploadFile({
                                     url: uploadUrl,
@@ -515,16 +545,15 @@
                                             if (serverResponse.success) {
                                                 this.showToast('上传成功！', 'success');
                                                 if (imageType === 'sample') {
-                                                    this.detailForm.sample_image = serverResponse.imageUrl;
+                                                    this.detailForm.sample_image.push(serverResponse.imageUrl);
                                                 } else if (imageType === 'invoice') {
-                                                    this.detailForm.invoice_image = serverResponse.imageUrl;
+                                                    this.detailForm.invoice_image.push(serverResponse.imageUrl);
                                                 }
                                             } else {
                                                 this.showToast('上传到服务器失败: ' + serverResponse.error, 'error');
                                             }
                                         } catch (e) {
                                             this.showToast('解析服务器响应失败', 'error');
-                                            console.error("解析服务器响应失败:", res.data);
                                         }
                                     },
                                     onFail: (err) => {
@@ -533,16 +562,27 @@
                                 });
                             },
                             onFail: (err) => {
-                                this.showToast('选择图片失败', 'error');
+                                if (err && err.errorCode != -1) {
+                                    this.showToast('选择图片失败', 'error');
+                                }
                             }
                         });
                     },
-                    previewImage(imageUrl) {
-                        if (!imageUrl) return;
-                        const fullUrl = window.location.origin + '/' + imageUrl;
+                    removeImage(imageType, index) {
+                        if (imageType === 'sample') {
+                            this.detailForm.sample_image.splice(index, 1);
+                        } else if (imageType === 'invoice') {
+                            this.detailForm.invoice_image.splice(index, 1);
+                        }
+                    },
+                    previewImage(images, index) {
+                        if (!images || images.length === 0) return;
+
+                        const fullUrls = images.map(img => window.location.origin + '/' + img);
+
                         dd.biz.util.previewImage({
-                            urls: [fullUrl],
-                            current: fullUrl,
+                            urls: fullUrls,
+                            current: fullUrls[index],
                             onSuccess: () => {},
                             onFail: (err) => {
                                 this.showToast('预览失败', 'error');

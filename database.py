@@ -1,5 +1,6 @@
 import sqlite3
 import time
+import json  # 导入json库
 
 DB_NAME = 'samples.db'
 
@@ -36,7 +37,6 @@ def init_db():
         remarks TEXT,
         updated_at INTEGER,
 
-        -- === [新增] 图片字段 ===
         sample_image TEXT,
         invoice_image TEXT
     )
@@ -77,17 +77,24 @@ def batch_add_samples(sample_list, initiator_userid):
         return False, str(e), []
 
 
+# === [修改] 更新函数以接收和存储图片路径的JSON字符串 ===
 def update_sample_details(task_id, details):
     """根据任务ID，更新样品的详细信息"""
     try:
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
+
+        # 将图片URL数组转换为JSON字符串以便存储
+        sample_images_json = json.dumps(details.get('sample_image', []))
+        invoice_images_json = json.dumps(details.get('invoice_image', []))
+
         cursor.execute('''
             UPDATE samples SET
                 sample_name = ?, tracking_number = ?, unit_price = ?, quantity = ?,
                 specification = ?, purpose = ?, inventory_status = ?, status_detail = ?,
                 handler_name = ?, handler_userid = ?, custodian_name = ?, custodian_userid = ?,
                 user_name = ?, user_userid = ?, remarks = ?,
+                sample_image = ?, invoice_image = ?,
                 status = ?, updated_at = ?
             WHERE id = ?
         ''', (
@@ -96,6 +103,7 @@ def update_sample_details(task_id, details):
             details.get('handlerName'), details.get('handlerUserId'), details.get('custodianName'),
             details.get('custodianUserId'),
             details.get('userName'), details.get('userUserId'), details.get('remarks'),
+            sample_images_json, invoice_images_json,  # 存入JSON字符串
             'completed',
             int(time.time()),
             task_id
@@ -108,6 +116,7 @@ def update_sample_details(task_id, details):
     except Exception as e:
         print(f"数据库更新失败: {e}")
         return False, str(e)
+
 
 def get_pending_samples_by_userid(user_id):
     """根据用户ID查询其待处理的样品列表"""
@@ -126,6 +135,7 @@ def get_pending_samples_by_userid(user_id):
         print(f"查询待办样品失败: {e}")
         return []
 
+
 def get_sample_detail_by_id(task_id, user_id):
     """根据任务ID获取单个样品的详细信息，并验证权限"""
     try:
@@ -135,15 +145,32 @@ def get_sample_detail_by_id(task_id, user_id):
         cursor.execute("SELECT * FROM samples WHERE id = ? AND recipient_userid = ?", (task_id, user_id))
         sample = cursor.fetchone()
         conn.close()
-        return dict(sample) if sample else None
+
+        if not sample:
+            return None
+
+        # 将数据库中的JSON字符串转换回Python列表
+        sample_dict = dict(sample)
+        try:
+            sample_dict['sample_image'] = json.loads(sample_dict['sample_image']) if sample_dict['sample_image'] else []
+        except (json.JSONDecodeError, TypeError):
+            # 兼容旧的、非JSON格式的单张图片URL
+            sample_dict['sample_image'] = [sample_dict['sample_image']] if sample_dict['sample_image'] else []
+
+        try:
+            sample_dict['invoice_image'] = json.loads(sample_dict['invoice_image']) if sample_dict[
+                'invoice_image'] else []
+        except (json.JSONDecodeError, TypeError):
+            sample_dict['invoice_image'] = [sample_dict['invoice_image']] if sample_dict['invoice_image'] else []
+
+        return sample_dict
     except Exception as e:
         print(f"查询样品详情失败: {e}")
         return None
 
 
-# === [新增] 更新图片路径的函数 ===
 def update_image_path(task_id, image_type, file_path):
-    """更新指定任务的图片路径"""
+    """更新指定任务的图片路径 (此函数在新流程中不再直接使用，但保留)"""
     conn = None
     try:
         conn = sqlite3.connect(DB_NAME)

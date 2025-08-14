@@ -5,6 +5,7 @@ import uuid
 import database
 import dingtalk_service
 import config, time, random, string
+from datetime import datetime  # 导入datetime模块
 
 app = Flask(__name__)
 CORS(app)
@@ -109,9 +110,15 @@ def batch_initiate_samples():
         if recipient_userid:
             sample_count = len(samples_info)
             title = f"您有 {sample_count} 个新样品待处理"
+
+            # === [核心修改] 获取当前时间并格式化 ===
+            submission_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+            # === [核心修改] 将格式化后的时间加入到 markdown 文本中 ===
             markdown_text = (
                 f"### 样品签收提醒\n\n"
                 f"您有 **{sample_count}** 个新的样品已由 **{initiator_username}** 签收登记。\n\n"
+                f"**登记时间**: {submission_time}\n\n"
                 f"> 请及时在样品管理应用中，补充这些样品的详细信息。"
             )
             button_title = "立即处理"
@@ -175,17 +182,14 @@ def get_task_detail(task_id):
         return jsonify({"error": "Task not found or permission denied"}), 404
 
 
-# === [新增] 接收前端直传文件的新接口 ===
 @app.route('/api/samples/upload_direct', methods=['POST'])
 def upload_direct():
-    # 1. 从URL查询参数中获取业务数据
     task_id = request.args.get('taskId')
     image_type = request.args.get('imageType')
 
     if not all([task_id, image_type]):
         return jsonify({"success": False, "error": "缺少 taskId 或 imageType 参数"}), 400
 
-    # 2. 检查文件是否存在
     if 'file' not in request.files:
         return jsonify({"success": False, "error": "请求中未找到文件部分"}), 400
 
@@ -194,7 +198,6 @@ def upload_direct():
     if file.filename == '':
         return jsonify({"success": False, "error": "未选择任何文件"}), 400
 
-    # 3. 保存文件
     if file:
         filename = f"{uuid.uuid4().hex}.jpg"
         file_path = os.path.join(UPLOAD_FOLDER, filename)
@@ -204,13 +207,7 @@ def upload_direct():
             print(f"保存文件失败: {e}")
             return jsonify({"success": False, "error": "服务器保存文件失败"}), 500
 
-        # 4. 更新数据库
         url_path = f"uploads/{filename}"
-        success, message = database.update_image_path(task_id, image_type, url_path)
-        if not success:
-            return jsonify({"success": False, "error": "数据库更新失败", "details": message}), 500
-
-        # 5. 返回成功响应给前端
         print(f"文件 {filename} 上传成功并保存。")
         return jsonify({"success": True, "message": "上传成功", "imageUrl": url_path})
 
