@@ -10,28 +10,10 @@
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; padding: 15px; background-color: #f6f6f6; }
         #app { max-width: 800px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-
-        /* === [新增] Toast 提示样式 === */
-        .toast {
-            position: fixed;
-            top: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            padding: 10px 20px;
-            border-radius: 6px;
-            color: #fff;
-            font-size: 14px;
-            z-index: 9999;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-            animation: toast-fade-in 0.3s ease-out;
-        }
+        .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 10px 20px; border-radius: 6px; color: #fff; font-size: 14px; z-index: 9999; box-shadow: 0 4px 12px rgba(0,0,0,0.15); animation: toast-fade-in 0.3s ease-out; }
         .toast-success { background-color: #34c759; }
         .toast-error { background-color: #ff3b30; }
-        @keyframes toast-fade-in {
-            from { opacity: 0; transform: translate(-50%, -20px); }
-            to { opacity: 1; transform: translate(-50%, 0); }
-        }
-
+        @keyframes toast-fade-in { from { opacity: 0; transform: translate(-50%, -20px); } to { opacity: 1; transform: translate(-50%, 0); } }
         .welcome-header { text-align: center; margin-bottom: 25px; }
         .welcome-header h2 { font-size: 22px; margin: 0; color: #333; }
         .welcome-header p { color: #888; margin-top: 5px; }
@@ -81,7 +63,6 @@
 </head>
 <body>
     <div id="app">
-        <!-- === [新增] Toast 组件的 HTML 结构 === -->
         <div v-if="toast.show" class="toast" :class="'toast-' + toast.type">{{ toast.message }}</div>
 
         <div class="welcome-header">
@@ -94,6 +75,7 @@
         <div v-if="isLoading" class="loading-text">正在加载应用，请稍候...</div>
 
         <div v-if="!isLoading && currentView === 'front_desk_batch'">
+            <!-- ... 表单内容不变 ... -->
             <form @submit.prevent="submitForm">
                 <div v-for="(sample, index) in sampleList" :key="index" class="sample-item">
                     <div class="sample-fields">
@@ -133,6 +115,7 @@
         </div>
 
         <div v-if="!isLoading && currentView === 'recipient_task_list'" class="task-list">
+            <!-- ... 待办列表内容不变 ... -->
             <div v-if="myTasks.length > 0">
                 <p>你好, {{ userName }}。以下是等待您补充信息的样品：</p>
                 <div v-for="task in myTasks" :key="task.id" class="task-item">
@@ -152,6 +135,7 @@
         </div>
 
         <div v-if="!isLoading && currentView === 'recipient_detail'">
+             <!-- ... 详情表单内容不变 ... -->
             <form @submit.prevent="submitDetailForm">
                 <div class="form-grid">
                     <div class="form-group">
@@ -234,6 +218,7 @@
         </div>
 
         <div v-if="!isLoading && currentView === 'all_done_page'" class="all-done-page">
+            <!-- ... 完成页内容不变 ... -->
             <div class="icon">✅</div>
             <h2>太棒了！</h2>
             <p>您已处理完所有待办样品。</p>
@@ -249,6 +234,8 @@
                         isLoading: true,
                         userName: '...',
                         userId: null,
+                        // === [新增] 用于存储用户角色 ===
+                        userRole: null,
                         corpId: '',
                         currentView: 'front_desk_batch',
                         currentTaskId: null,
@@ -266,12 +253,7 @@
                         countdown: 3,
                         isMobile: false,
                         isSubmitting: false,
-                        // === [新增] Toast 的数据模型 ===
-                        toast: {
-                            show: false,
-                            message: '',
-                            type: 'success' // 'success' 或 'error'
-                        }
+                        toast: { show: false, message: '', type: 'success' }
                     }
                 },
                 computed: {
@@ -290,15 +272,11 @@
                     this.configJSAPI();
                 },
                 methods: {
-                    // === [新增] 显示 Toast 的方法 ===
                     showToast(message, type = 'success') {
                         this.toast.message = message;
                         this.toast.type = type;
                         this.toast.show = true;
-                        // 3秒后自动隐藏
-                        setTimeout(() => {
-                            this.toast.show = false;
-                        }, 3000);
+                        setTimeout(() => { this.toast.show = false; }, 3000);
                     },
                     configJSAPI() {
                         const currentUrl = window.location.href.split('#')[0];
@@ -306,30 +284,21 @@
                         .then(response => response.json()).then(config => {
                             this.corpId = config.corpId;
                             dd.config({
-                                agentId: config.agentId,
-                                corpId: config.corpId,
-                                timeStamp: config.timeStamp,
-                                nonceStr: config.nonceStr,
-                                signature: config.signature,
-                                jsApiList: [
-                                    'runtime.permission.requestAuthCode',
-                                    'biz.contact.complexPicker',
-                                    'biz.navigation.close',
-                                    'biz.util.scan',
-                                    'biz.util.uploadImage',
-                                    'biz.util.previewImage'
-                                ]
+                                agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature,
+                                jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker', 'biz.navigation.close', 'biz.util.scan', 'biz.util.uploadImage', 'biz.util.previewImage' ]
                             });
                             dd.ready(() => { this.initializeView(); });
-                            dd.error((err) => {
-                                this.showToast('JSAPI鉴权失败，请联系管理员', 'error');
-                                this.isLoading = false;
-                            });
+                            dd.error((err) => { this.showToast('JSAPI鉴权失败，请联系管理员', 'error'); this.isLoading = false; });
                         });
                     },
                     initializeView() {
+                        // === [修改] 登录后，先获取角色，再决定显示哪个页面 ===
                         this.login().then(() => {
-                            this.fetchMyTasks();
+                            // 登录成功后，调用新方法获取用户角色
+                            this.checkUserPermission().then(() => {
+                                // 获取到角色后，再获取任务列表
+                                this.fetchMyTasks();
+                            });
                         });
                     },
                     login() {
@@ -341,17 +310,32 @@
                                     if (data.nick) {
                                         this.userName = data.nick; this.userId = data.userId;
                                         resolve();
-                                    } else {
-                                        this.showToast('登录失败', 'error');
-                                        reject('Login failed');
-                                    }
+                                    } else { this.showToast('登录失败', 'error'); reject('Login failed'); }
                                 });
-                            }).catch(err => {
-                                this.showToast('获取授权码失败', 'error');
-                                reject(err)
-                            });
+                            }).catch(err => { this.showToast('获取授权码失败', 'error'); reject(err) });
                         });
                     },
+                    // === [新增] 从后端获取用户角色的方法 ===
+                    checkUserPermission() {
+                        return new Promise((resolve) => {
+                            fetch(`/api/check_permission?userId=${this.userId}`)
+                                .then(res => res.json())
+                                .then(data => {
+                                    if (data.role) {
+                                        this.userRole = data.role; // 将角色存入 data
+                                    } else {
+                                        this.userRole = 'recipient'; // 默认角色
+                                    }
+                                    resolve();
+                                })
+                                .catch(() => {
+                                    this.showToast('获取用户权限失败', 'error');
+                                    this.userRole = 'recipient'; // 出错时给一个默认角色
+                                    resolve();
+                                });
+                        });
+                    },
+                    // === [修改] 使用 this.userRole 进行判断 ===
                     fetchMyTasks(options = {}) {
                         const isAfterSubmit = options.isAfterSubmit || false;
                         this.isLoading = true;
@@ -360,8 +344,9 @@
                         .then(tasks => {
                             this.isLoading = false;
                             this.myTasks = tasks;
-                            const frontDeskUserIds = ['0157411255521218866'];
-                            const isFrontDesk = frontDeskUserIds.includes(this.userId);
+
+                            // 不再使用硬编码的ID列表，而是使用从后端获取的角色
+                            const isFrontDesk = this.userRole === 'front_desk';
 
                             if (tasks && tasks.length > 0) {
                                 this.currentView = 'recipient_task_list';

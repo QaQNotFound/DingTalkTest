@@ -4,7 +4,7 @@ import os
 import uuid
 import database
 import dingtalk_service
-import config,time,random,string
+import config, time, random, string
 
 app = Flask(__name__)
 CORS(app)
@@ -64,6 +64,18 @@ def login():
     else:
         return jsonify({"error": "Failed to get user info from DingTalk"}), 500
 
+# === [新增] 权限检查接口 ===
+@app.route('/api/check_permission', methods=['GET'])
+def check_permission():
+    user_id = request.args.get('userId')
+    if not user_id:
+        return jsonify({"error": "Missing userId"}), 400
+
+    # 从config文件中读取前台人员列表
+    if user_id in config.FRONT_DESK_USER_IDS:
+        return jsonify({"role": "front_desk"})
+    else:
+        return jsonify({"role": "recipient"})
 
 @app.route('/api/samples/batch_initiate', methods=['POST'])
 def batch_initiate_samples():
@@ -114,7 +126,6 @@ def batch_initiate_samples():
             if response_data and response_data.get("errcode") == 0:
                 notification_success_count += 1
                 official_task_id = response_data.get("task_id")
-                # === [核心修改] 在日志中同时打印用户名和UserID ===
                 print(f"成功向用户 '{name}' (UserID: {recipient_userid}) 发送通知。")
                 print(f"钉钉接口返回的 Task ID 是: {official_task_id}")
             else:
