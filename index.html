@@ -75,7 +75,6 @@
         <div v-if="isLoading" class="loading-text">正在加载应用，请稍候...</div>
 
         <div v-if="!isLoading && currentView === 'front_desk_batch'">
-            <!-- ... 表单内容不变 ... -->
             <form @submit.prevent="submitForm">
                 <div v-for="(sample, index) in sampleList" :key="index" class="sample-item">
                     <div class="sample-fields">
@@ -115,7 +114,6 @@
         </div>
 
         <div v-if="!isLoading && currentView === 'recipient_task_list'" class="task-list">
-            <!-- ... 待办列表内容不变 ... -->
             <div v-if="myTasks.length > 0">
                 <p>你好, {{ userName }}。以下是等待您补充信息的样品：</p>
                 <div v-for="task in myTasks" :key="task.id" class="task-item">
@@ -135,8 +133,7 @@
         </div>
 
         <div v-if="!isLoading && currentView === 'recipient_detail'">
-             <!-- ... 详情表单内容不变 ... -->
-            <form @submit.prevent="submitDetailForm">
+             <form @submit.prevent="submitDetailForm">
                 <div class="form-grid">
                     <div class="form-group">
                         <label for="sampleName">样品名称</label>
@@ -218,7 +215,6 @@
         </div>
 
         <div v-if="!isLoading && currentView === 'all_done_page'" class="all-done-page">
-            <!-- ... 完成页内容不变 ... -->
             <div class="icon">✅</div>
             <h2>太棒了！</h2>
             <p>您已处理完所有待办样品。</p>
@@ -234,10 +230,9 @@
                         isLoading: true,
                         userName: '...',
                         userId: null,
-                        // === [新增] 用于存储用户角色 ===
                         userRole: null,
                         corpId: '',
-                        currentView: 'front_desk_batch',
+                        currentView: null, // 初始视图状态设为null，等待加载后决定
                         currentTaskId: null,
                         sampleList: [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null }],
                         myTasks: [],
@@ -285,21 +280,20 @@
                             this.corpId = config.corpId;
                             dd.config({
                                 agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature,
-                                jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker', 'biz.navigation.close', 'biz.util.scan', 'biz.util.uploadImage', 'biz.util.previewImage' ]
+                                jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker', 'biz.navigation.close', 'biz.util.scan', 'biz.util.chooseImage', 'biz.util.uploadFile', 'biz.util.previewImage' ]
                             });
                             dd.ready(() => { this.initializeView(); });
-                            dd.error((err) => { this.showToast('JSAPI鉴权失败，请联系管理员', 'error'); this.isLoading = false; });
+                            dd.error((err) => { this.showToast('JSAPI鉴权失败', 'error'); this.isLoading = false; });
                         });
                     },
                     initializeView() {
-                        // === [修改] 登录后，先获取角色，再决定显示哪个页面 ===
-                        this.login().then(() => {
-                            // 登录成功后，调用新方法获取用户角色
-                            this.checkUserPermission().then(() => {
-                                // 获取到角色后，再获取任务列表
-                                this.fetchMyTasks();
+                        this.login()
+                            .then(() => {
+                                this.initializeAppData();
+                            })
+                            .catch(err => {
+                                this.isLoading = false;
                             });
-                        });
                     },
                     login() {
                         return new Promise((resolve, reject) => {
@@ -315,51 +309,58 @@
                             }).catch(err => { this.showToast('获取授权码失败', 'error'); reject(err) });
                         });
                     },
-                    // === [新增] 从后端获取用户角色的方法 ===
-                    checkUserPermission() {
-                        return new Promise((resolve) => {
-                            fetch(`/api/check_permission?userId=${this.userId}`)
-                                .then(res => res.json())
-                                .then(data => {
-                                    if (data.role) {
-                                        this.userRole = data.role; // 将角色存入 data
-                                    } else {
-                                        this.userRole = 'recipient'; // 默认角色
-                                    }
-                                    resolve();
-                                })
-                                .catch(() => {
-                                    this.showToast('获取用户权限失败', 'error');
-                                    this.userRole = 'recipient'; // 出错时给一个默认角色
-                                    resolve();
-                                });
-                        });
+                    initializeAppData() {
+                        this.isLoading = true;
+                        const permissionPromise = fetch(`/api/check_permission?userId=${this.userId}`).then(res => res.json());
+                        const tasksPromise = fetch(`/api/samples/mytasks?userId=${this.userId}`).then(res => res.json());
+
+                        Promise.all([permissionPromise, tasksPromise])
+                            .then(([permissionResult, tasksResult]) => {
+                                this.userRole = permissionResult.role || 'recipient';
+                                this.myTasks = tasksResult || [];
+                                this.determineInitialView();
+                            })
+                            .catch(err => {
+                                console.error("加载应用数据失败:", err);
+                                this.showToast('加载应用数据失败', 'error');
+                                this.userRole = 'recipient';
+                                this.myTasks = [];
+                                this.determineInitialView();
+                            })
+                            .finally(() => {
+                                this.isLoading = false;
+                            });
                     },
-                    // === [修改] 使用 this.userRole 进行判断 ===
-                    fetchMyTasks(options = {}) {
+                    determineInitialView(options = {}) {
                         const isAfterSubmit = options.isAfterSubmit || false;
+                        const isFrontDesk = this.userRole === 'front_desk';
+
+                        if (this.myTasks.length > 0) {
+                            this.currentView = 'recipient_task_list';
+                        } else if (isAfterSubmit) {
+                            this.currentView = 'all_done_page';
+                            this.startCountdownToClose();
+                        } else if (isFrontDesk) {
+                            this.currentView = 'front_desk_batch';
+                        } else {
+                            this.currentView = 'all_done_page';
+                            this.startCountdownToClose();
+                        }
+                    },
+                    fetchMyTasks(options = {}) {
                         this.isLoading = true;
                         fetch(`/api/samples/mytasks?userId=${this.userId}`)
-                        .then(res => res.json())
-                        .then(tasks => {
-                            this.isLoading = false;
-                            this.myTasks = tasks;
-
-                            // 不再使用硬编码的ID列表，而是使用从后端获取的角色
-                            const isFrontDesk = this.userRole === 'front_desk';
-
-                            if (tasks && tasks.length > 0) {
-                                this.currentView = 'recipient_task_list';
-                            } else if (isAfterSubmit) {
-                                this.currentView = 'all_done_page';
-                                this.startCountdownToClose();
-                            } else if (isFrontDesk) {
-                                this.currentView = 'front_desk_batch';
-                            } else {
-                                this.currentView = 'all_done_page';
-                                this.startCountdownToClose();
-                            }
-                        }).catch(() => { this.isLoading = false; });
+                            .then(res => res.json())
+                            .then(tasks => {
+                                this.myTasks = tasks;
+                                this.determineInitialView(options);
+                            })
+                            .catch(err => {
+                                this.showToast('刷新任务列表失败', 'error');
+                            })
+                            .finally(() => {
+                                this.isLoading = false;
+                            });
                     },
                     viewTaskDetail(task) {
                         this.isLoading = true;
@@ -490,31 +491,44 @@
                             this.showToast("请在钉钉移动端使用上传功能", 'error');
                             return;
                         }
-                        dd.biz.util.uploadImage({
+
+                        dd.biz.util.chooseImage({
                             multiple: false,
                             onSuccess: (result) => {
-                                const mediaId = result[0];
-                                this.showToast('正在上传图片...', 'success');
-                                fetch('/api/samples/upload_image', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({
-                                        taskId: this.currentTaskId,
-                                        mediaId: mediaId,
-                                        imageType: imageType
-                                    })
-                                })
-                                .then(res => res.json())
-                                .then(data => {
-                                    if (data.success) {
-                                        this.showToast('上传成功！', 'success');
-                                        if (imageType === 'sample') {
-                                            this.detailForm.sample_image = data.imageUrl;
-                                        } else if (imageType === 'invoice') {
-                                            this.detailForm.invoice_image = data.imageUrl;
+                                if (!result || result.length === 0) {
+                                    return;
+                                }
+                                const localImagePath = result[0];
+                                this.showToast('图片已选择，正在上传...', 'success');
+
+                                const uploadUrl = `${window.location.origin}/api/samples/upload_direct?taskId=${this.currentTaskId}&imageType=${imageType}`;
+
+                                console.log("即将上传到URL:", uploadUrl);
+
+                                dd.biz.util.uploadFile({
+                                    url: uploadUrl,
+                                    filePath: localImagePath,
+                                    fileName: 'file',
+                                    onSuccess: (res) => {
+                                        try {
+                                            const serverResponse = JSON.parse(res.data);
+                                            if (serverResponse.success) {
+                                                this.showToast('上传成功！', 'success');
+                                                if (imageType === 'sample') {
+                                                    this.detailForm.sample_image = serverResponse.imageUrl;
+                                                } else if (imageType === 'invoice') {
+                                                    this.detailForm.invoice_image = serverResponse.imageUrl;
+                                                }
+                                            } else {
+                                                this.showToast('上传到服务器失败: ' + serverResponse.error, 'error');
+                                            }
+                                        } catch (e) {
+                                            this.showToast('解析服务器响应失败', 'error');
+                                            console.error("解析服务器响应失败:", res.data);
                                         }
-                                    } else {
-                                        this.showToast('上传失败: ' + (data.error || '未知错误'), 'error');
+                                    },
+                                    onFail: (err) => {
+                                        this.showToast('上传过程失败: ' + JSON.stringify(err), 'error');
                                     }
                                 });
                             },

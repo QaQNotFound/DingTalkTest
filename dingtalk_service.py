@@ -86,7 +86,6 @@ def get_user_info_by_code(auth_code):
     except Exception:
         return None
 
-# === [核心修改] 函数现在返回完整的响应字典或None ===
 def send_work_notification(user_id, title, markdown_content, button_title, button_url):
     """发送工作通知，并返回钉钉的响应数据"""
     access_token = get_access_token()
@@ -115,13 +114,11 @@ def send_work_notification(user_id, title, markdown_content, button_title, butto
         response = requests.post(url, json=payload)
         response.raise_for_status()
         data = response.json()
-        # 不论成功失败，都返回响应数据
         return data
     except Exception as e:
         print(f"发送oapi卡片式工作通知时网络请求失败: {e}")
         return None
 
-# ... 以下其他函数保持不变 ...
 def get_userid_by_name(name):
     all_users = get_all_users()
     for user in all_users:
@@ -170,24 +167,4 @@ def get_user_detail_by_id(user_id):
             return None
     except Exception as e:
         print(f"获取用户详情网络请求失败: {e}")
-        return None
-
-def download_media_file(media_id):
-    access_token = get_access_token()
-    if not access_token:
-        print("下载文件失败：无法获取access_token")
-        return None
-    url = f"https://oapi.dingtalk.com/media/get"
-    params = { "access_token": access_token, "media_id": media_id }
-    try:
-        response = requests.get(url, params=params, stream=True)
-        response.raise_for_status()
-        if 'application/json' in response.headers.get('Content-Type', ''):
-            error_data = response.json()
-            print(f"下载文件失败，钉钉返回错误: {error_data}")
-            return None
-        print(f"成功从钉钉下载媒体文件，Media ID: {media_id}")
-        return response.content
-    except requests.exceptions.RequestException as e:
-        print(f"下载钉钉媒体文件时网络请求失败: {e}")
         return None

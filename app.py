@@ -19,9 +19,11 @@ if not os.path.exists(UPLOAD_FOLDER):
 def index():
     return send_from_directory('.', 'index.html')
 
+
 @app.route('/Pic/<path:filename>')
 def serve_pic(filename):
     return send_from_directory('Pic', filename)
+
 
 @app.route('/uploads/<path:filename>')
 def serve_upload(filename):
@@ -64,18 +66,17 @@ def login():
     else:
         return jsonify({"error": "Failed to get user info from DingTalk"}), 500
 
-# === [新增] 权限检查接口 ===
+
 @app.route('/api/check_permission', methods=['GET'])
 def check_permission():
     user_id = request.args.get('userId')
     if not user_id:
         return jsonify({"error": "Missing userId"}), 400
-
-    # 从config文件中读取前台人员列表
     if user_id in config.FRONT_DESK_USER_IDS:
         return jsonify({"role": "front_desk"})
     else:
         return jsonify({"role": "recipient"})
+
 
 @app.route('/api/samples/batch_initiate', methods=['POST'])
 def batch_initiate_samples():
@@ -135,7 +136,6 @@ def batch_initiate_samples():
     final_message = f"{message} 已成功通知 {notification_success_count} 位接收人。"
     return jsonify({"success": True, "message": final_message})
 
-# ... 以下的其他API接口保持不变 ...
 
 @app.route('/api/samples/update', methods=['POST'])
 def update_sample():
@@ -149,6 +149,7 @@ def update_sample():
         return jsonify({"success": True, "message": message})
     else:
         return jsonify({"error": "Database update failed", "details": message}), 500
+
 
 @app.route('/api/samples/mytasks', methods=['GET'])
 def get_my_tasks():
@@ -173,30 +174,47 @@ def get_task_detail(task_id):
     else:
         return jsonify({"error": "Task not found or permission denied"}), 404
 
-@app.route('/api/samples/upload_image', methods=['POST'])
-def upload_sample_image():
-    data = request.json
-    task_id = data.get('taskId')
-    media_id = data.get('mediaId')
-    image_type = data.get('imageType')
-    if not all([task_id, media_id, image_type]):
-        return jsonify({"error": "缺少参数(taskId, mediaId, imageType)"}), 400
-    image_data = dingtalk_service.download_media_file(media_id)
-    if not image_data:
-        return jsonify({"error": "从钉钉下载文件失败"}), 500
-    filename = f"{uuid.uuid4().hex}.jpg"
-    file_path = os.path.join(UPLOAD_FOLDER, filename)
-    try:
-        with open(file_path, 'wb') as f:
-            f.write(image_data)
-    except IOError as e:
-        print(f"保存文件失败: {e}")
-        return jsonify({"error": "保存文件到服务器失败"}), 500
-    url_path = f"uploads/{filename}"
-    success, message = database.update_image_path(task_id, image_type, url_path)
-    if not success:
-        return jsonify({"error": "数据库更新失败", "details": message}), 500
-    return jsonify({"success": True, "message": "上传成功", "imageUrl": url_path})
+
+# === [新增] 接收前端直传文件的新接口 ===
+@app.route('/api/samples/upload_direct', methods=['POST'])
+def upload_direct():
+    # 1. 从URL查询参数中获取业务数据
+    task_id = request.args.get('taskId')
+    image_type = request.args.get('imageType')
+
+    if not all([task_id, image_type]):
+        return jsonify({"success": False, "error": "缺少 taskId 或 imageType 参数"}), 400
+
+    # 2. 检查文件是否存在
+    if 'file' not in request.files:
+        return jsonify({"success": False, "error": "请求中未找到文件部分"}), 400
+
+    file = request.files['file']
+
+    if file.filename == '':
+        return jsonify({"success": False, "error": "未选择任何文件"}), 400
+
+    # 3. 保存文件
+    if file:
+        filename = f"{uuid.uuid4().hex}.jpg"
+        file_path = os.path.join(UPLOAD_FOLDER, filename)
+        try:
+            file.save(file_path)
+        except Exception as e:
+            print(f"保存文件失败: {e}")
+            return jsonify({"success": False, "error": "服务器保存文件失败"}), 500
+
+        # 4. 更新数据库
+        url_path = f"uploads/{filename}"
+        success, message = database.update_image_path(task_id, image_type, url_path)
+        if not success:
+            return jsonify({"success": False, "error": "数据库更新失败", "details": message}), 500
+
+        # 5. 返回成功响应给前端
+        print(f"文件 {filename} 上传成功并保存。")
+        return jsonify({"success": True, "message": "上传成功", "imageUrl": url_path})
+
+    return jsonify({"success": False, "error": "未知错误"}), 500
 
 
 if __name__ == '__main__':
