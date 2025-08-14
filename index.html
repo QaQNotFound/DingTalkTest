@@ -6,111 +6,48 @@
     <title>智能样品管理</title>
     <script src="https://cdn.jsdelivr.net/npm/vue@3.2.47/dist/vue.global.prod.js"></script>
     <script src="https://g.alicdn.com/dingding/dingtalk-jsapi/3.1.0/dingtalk.open.js"></script>
-    <script src='https://g.alicdn.com/code/npm/@ali/dingtalk-h-remote-debug/0.1.3/index.js'></script>
+    <script src='https://g.alicdn.com/code/npm/@ali/dingtalk-h5-remote-debug/0.1.3/index.js'></script>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; padding: 15px; background-color: #f6f6f6; }
-        #app { max-width: 800px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        #app { max-width: 900px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
         .welcome-header { text-align: center; margin-bottom: 25px; }
         .welcome-header h2 { font-size: 22px; margin: 0; color: #333; }
         .welcome-header p { color: #888; margin-top: 5px; }
         .loading-text { text-align: center; color: #888; padding: 40px 0; }
-
-        /* --- vvv 这里是核心修改 vvv --- */
-        /* 前台批量表单样式 */
-        .sample-item { display: flex; align-items: center; /* 从 flex-end 改为 center，实现垂直居中 */ gap: 10px; margin-bottom: 15px; padding: 15px; border: 1px solid #eee; border-radius: 6px; }
-        .sample-fields { flex-grow: 1; display: flex; gap: 10px; align-items: center; /* 也改为 center，确保内部也居中 */ }
-        /* --- ^^^ 这里是核心修改 ^^^ --- */
-
-        .form-group.recipient-group { flex: 2; min-width: 200px; }
-        .form-group.payment-group { flex: 1.5; min-width: 120px; }
-        .form-group.amount-group { flex: 1.5; min-width: 120px; }
-        .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; flex-shrink: 0; }
-
-        .actions {
-            display: flex;
-            gap: 15px;
-            margin-top: 20px;
-            align-items: stretch; /* 强制子元素等高 */
-        }
-        .add-btn {
-            flex-grow: 2; /* 让“添加”按钮占据2份空间 */
-            padding: 12px 20px;
-            border: none;
-            border-radius: 4px;
-            font-size: 16px;
-            cursor: pointer;
-            font-weight: bold;
-            background-color: #34c759;
-            color: white;
-        }
-        .submit-btn {
-            flex-grow: 1; /* 让“提交”按钮占据1份空间 */
-            padding: 12px;
-            border: none;
-            border-radius: 4px;
-            font-size: 16px;
-            cursor: pointer;
-            font-weight: bold;
-            background-color: #007aff;
-            color: white;
-        }
-
-        /* 待办列表样式 */
-        .task-list .task-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; border: 1px solid #eee; border-radius: 6px; margin-bottom: 10px; }
-        .task-list .task-info span { display: block; color: #666; font-size: 14px; }
-        .task-list .task-info .initiator { font-weight: bold; color: #333; }
-        .task-list .task-actions button { padding: 8px 16px; background-color: #007aff; color: white; border: none; border-radius: 4px; cursor: pointer; }
-
-        /* 接收人详情表单样式 */
-        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-        .form-group { margin-bottom: 15px; }
-        .form-group.full-width { grid-column: 1 / -1; }
+        .sample-item { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; padding: 15px; border: 1px solid #eee; border-radius: 6px; }
+        .sample-fields { flex-grow: 1; display: flex; gap: 10px; align-items: center; }
+        .form-group { margin-bottom: 0; }
         .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px; }
-        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
+        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
         .form-group input[readonly] { background-color: #f0f0f0; cursor: pointer; }
-
+        .form-group.recipient-group { flex: 1.8; min-width: 180px; }
+        .form-group.tracking-group { flex: 2; min-width: 200px; }
+        .form-group.payment-group { flex: 1; min-width: 100px;}
+        .form-group.amount-group { flex: 1; min-width: 100px;}
         .input-with-icon { position: relative; }
         .input-with-icon input { padding-right: 40px !important; }
         .scan-icon { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; cursor: pointer; opacity: 0.6; transition: opacity 0.2s; }
         .scan-icon:hover { opacity: 1; }
-
+        .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; flex-shrink: 0; }
+        .actions { display: flex; gap: 15px; margin-top: 20px; align-items: stretch; }
+        .add-btn { flex-grow: 2; padding: 12px 20px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; background-color: #34c759; color: white; }
+        .submit-btn { flex-grow: 1; padding: 12px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; background-color: #007aff; color: white; }
+        .task-list .task-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; border: 1px solid #eee; border-radius: 6px; margin-bottom: 10px; }
+        .task-list .task-info span { display: block; color: #666; font-size: 14px; }
+        .task-list .task-info .initiator { font-weight: bold; color: #333; }
+        .task-list .task-actions button { padding: 8px 16px; background-color: #007aff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .form-group.full-width { grid-column: 1 / -1; }
         .placeholder-text { color: #888; font-size: 14px; padding-top: 8px; }
-
-        /* “全部完成”页面样式 */
         .all-done-page { text-align: center; padding: 60px 20px; }
         .all-done-page .icon { font-size: 60px; color: #34c759; }
         .all-done-page h2 { font-size: 24px; color: #333; margin-top: 20px; }
         .all-done-page p { color: #888; }
-
-        /* 手机端适配 */
         @media (max-width: 768px) {
-            /* 详情表单变为单列 */
-            .form-grid {
-                grid-template-columns: 1fr;
-            }
-
-            /* 批量表单适配 */
-            .sample-item {
-                flex-direction: column;
-                align-items: stretch;
-            }
-
-            .sample-fields {
-                flex-direction: column;
-                align-items: stretch;
-                gap: 15px;
-            }
-
-            /* --- vvv 这里是核心修改 vvv --- */
-            .remove-btn {
-                height: auto;
-                margin-top: 15px;
-                width: auto; /* 不再撑满宽度 */
-                padding: 8px 20px; /* 调整内边距，让按钮有合适的尺寸 */
-                align-self: center; /* 让按钮自己靠右对齐 */
-            }
-
-            /* --- ^^^ 这里是核心修改 ^^^ --- */
+            .form-grid { grid-template-columns: 1fr; }
+            .sample-item { flex-direction: column; align-items: stretch; }
+            .sample-fields { flex-direction: column; align-items: stretch; gap: 15px; }
+            .remove-btn { height: auto; margin-top: 15px; width: auto; padding: 8px 20px; align-self: flex-end; }
         }
     </style>
 </head>
@@ -133,6 +70,14 @@
                             <label>样品接收人</label>
                             <input type="text" v-model="sample.recipient" placeholder="点击选择接收人" @click="selectRecipient(index)" readonly>
                         </div>
+                        <div class="form-group tracking-group">
+                            <label>快递单号</label>
+                            <div class="input-with-icon">
+                                <input type="text" v-model="sample.trackingNumber" placeholder="可手动输入或扫码">
+                                <img src="https://gw.alicdn.com/imgextra/i4/O1CN01XY3l5g1z5U2Jz9C4v_!!6000000006665-2-tps-64-64.png"
+                                     class="scan-icon" @click="scanBarcodeForRow(index)" v-if="isMobile" alt="扫码">
+                            </div>
+                        </div>
                         <div class="form-group payment-group">
                             <label>付款方式</label>
                             <select v-model="sample.paymentType">
@@ -142,7 +87,7 @@
                         </div>
                         <div class="form-group amount-group" v-if="sample.paymentType === 'prepaid'">
                             <label>付款金额 (元)</label>
-                            <input type="number" v-model.number="sample.paymentAmount" placeholder="请输入金额" min="0" step="0.01">
+                            <input type="number" v-model.number="sample.paymentAmount" placeholder="金额" min="0" step="0.01">
                         </div>
                     </div>
                     <button type="button" @click="removeRow(index)" class="remove-btn"
@@ -183,12 +128,9 @@
                     <div class="form-group">
                         <label for="trackingNumber">样品快递单号</label>
                         <div class="input-with-icon">
-                            <input type="text" id="trackingNumber" v-model="detailForm.trackingNumber" required placeholder="可手动输入或扫码">
+                            <input type="text" id="trackingNumber" v-model="detailForm.trackingNumber" readonly style="background-color:#eee;">
                             <img src="https://gw.alicdn.com/imgextra/i4/O1CN01XY3l5g1z5U2Jz9C4v_!!6000000006665-2-tps-64-64.png"
-                                 class="scan-icon"
-                                 @click="scanBarcode"
-                                 v-if="isMobile"
-                                 alt="扫码">
+                                 class="scan-icon" @click="scanBarcode" v-if="isMobile" alt="扫码">
                         </div>
                     </div>
                     <div class="form-group">
@@ -212,12 +154,10 @@
                             <option value="to_factory_proto">已寄给工厂打样</option>
                         </select>
                     </div>
-
                     <div class="form-group full-width" v-if="detailForm.status !== 'in_company'">
                         <label for="statusDetail">具体去向说明 (必填)</label>
                         <input type="text" id="statusDetail" v-model="detailForm.statusDetail" placeholder="例如：寄给哪个工厂/客人">
                     </div>
-
                     <div class="form-group full-width">
                         <label for="specification">样品规格</label>
                         <textarea id="specification" rows="3" v-model="detailForm.specification"></textarea>
@@ -226,7 +166,6 @@
                         <label for="purpose">样品用途</label>
                         <textarea id="purpose" rows="3" v-model="detailForm.purpose"></textarea>
                     </div>
-
                     <div class="form-group">
                         <label for="handler">经办人</label>
                         <input type="text" id="handler" v-model="detailForm.handlerName" @click="selectDetailUser('handler')" readonly required placeholder="请点击选择">
@@ -239,7 +178,6 @@
                         <label for="user">使用人</label>
                         <input type="text" id="user" v-model="detailForm.userName" @click="selectDetailUser('user')" readonly required placeholder="请点击选择">
                     </div>
-
                     <div class="form-group full-width">
                         <label for="remarks">备注说明</label>
                         <textarea id="remarks" rows="3" v-model="detailForm.remarks"></textarea>
@@ -276,7 +214,7 @@
                         corpId: '',
                         currentView: 'front_desk_batch',
                         currentTaskId: null,
-                        sampleList: [{ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }],
+                        sampleList: [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null }],
                         myTasks: [],
                         detailForm: {
                             sampleName: '', trackingNumber: '', unitPrice: null, quantity: 1, status: 'in_company',
@@ -407,7 +345,7 @@
                             onFail: (err) => { if (err.errorCode != -1) { alert('选择联系人失败: ' + JSON.stringify(err)); } }
                         });
                     },
-                    addRow() { this.sampleList.push({ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }); },
+                    addRow() { this.sampleList.push({ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null }); },
                     removeRow(index) { if (this.sampleList.length > 1) { this.sampleList.splice(index, 1); } },
                     submitForm() {
                         if (!this.userId) { alert('错误：无法获取您的用户信息，请刷新重试！'); return; }
@@ -417,9 +355,18 @@
                         .then(response => response.json()).then(data => {
                             if (data.success) {
                                 alert('提交成功！');
-                                this.sampleList = [{ recipient: '', recipientUserId: '', paymentType: 'prepaid', paymentAmount: null }];
+                                this.sampleList = [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null }];
                             } else { alert('提交失败: ' + (data.message || data.error)); }
                         }).catch(error => { alert('网络请求失败，请检查后端服务。'); });
+                    },
+                    scanBarcodeForRow(index) {
+                        dd.biz.util.scan({
+                            type: 'barCode',
+                            onSuccess: (data) => {
+                                this.sampleList[index].trackingNumber = data.text;
+                            },
+                            onFail: (err) => { alert('扫码失败: ' + JSON.stringify(err)); }
+                        });
                     },
                     scanBarcode() {
                         dd.biz.util.scan({
