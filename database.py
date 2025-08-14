@@ -44,15 +44,16 @@ def init_db():
 
 
 def batch_add_samples(sample_list, initiator_userid):
-    """批量添加样品记录到数据库"""
+    """批量添加样品记录到数据库 (已更新，支持快递单号)"""
     try:
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
         new_ids = []
         for sample in sample_list:
+            # 在INSERT语句中增加了 tracking_number 字段
             cursor.execute('''
-                INSERT INTO samples (recipient_name, recipient_userid, payment_type, payment_amount, status, initiator_userid, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO samples (recipient_name, recipient_userid, payment_type, payment_amount, status, initiator_userid, created_at, tracking_number)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 sample.get('recipient'),
                 sample.get('recipientUserId'),
@@ -60,7 +61,8 @@ def batch_add_samples(sample_list, initiator_userid):
                 sample.get('paymentAmount'),
                 'pending_info',
                 initiator_userid,
-                int(time.time())
+                int(time.time()),
+                sample.get('trackingNumber') # 从前端提交的数据中获取快递单号
             ))
             new_ids.append(cursor.lastrowid)
 
@@ -97,9 +99,7 @@ def update_sample_details(task_id, details):
             task_id
         ))
 
-        # v-- 这里是核心修正：在关闭连接前，提交（保存）修改 --v
         conn.commit()
-
         conn.close()
         print(f"成功更新了样品ID: {task_id} 的数据。")
         return True, "更新成功"

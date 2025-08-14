@@ -28,8 +28,8 @@
             right: 10px;
             top: 50%;
             transform: translateY(-50%);
-            width: 22px;
-            height: 22px;
+            width: 24px;
+            height: 24px;
             cursor: pointer;
             opacity: 0.8;
             transition: opacity 0.2s;
@@ -119,7 +119,7 @@
                             <label>快递单号</label>
                             <div class="input-with-icon">
                                 <input type="text" v-model="sample.trackingNumber" placeholder="可手动输入或扫码">
-                                <img src="https://gw.alicdn.com/imgextra/i4/O1CN01XY3l5g1z5U2Jz9C4v_!!6000000006665-2-tps-64-64.png"
+                                <img src="Pic/scan.png"
                                      class="scan-icon" @click="scanBarcodeForRow(index)" v-if="isMobile" alt="扫码">
                             </div>
                         </div>
@@ -174,7 +174,7 @@
                         <label for="trackingNumber">样品快递单号</label>
                         <div class="input-with-icon">
                             <input type="text" id="trackingNumber" v-model="detailForm.trackingNumber" readonly style="background-color:#eee;">
-                            <img src="https://gw.alicdn.com/imgextra/i4/O1CN01XY3l5g1z5U2Jz9C4v_!!6000000006665-2-tps-64-64.png"
+                            <img src="Pic/scan.png"
                                  class="scan-icon" @click="scanBarcode" v-if="isMobile" alt="扫码">
                         </div>
                     </div>

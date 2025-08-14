@@ -13,6 +13,12 @@ CORS(app)  # 启用CORS
 def index():
     return send_from_directory('.', 'index.html')
 
+# 新增一个路由，用于提供 'Pic' 文件夹下的静态文件
+# 当浏览器请求 /Pic/scan.png 时，这个函数会被触发
+@app.route('/Pic/<path:filename>')
+def serve_pic(filename):
+    # Flask会从名为 'Pic' 的文件夹中寻找并返回请求的文件
+    return send_from_directory('Pic', filename)
 
 @app.route('/api/get_jsapi_config', methods=['POST'])
 def get_jsapi_config():
@@ -100,6 +106,7 @@ def batch_initiate_samples():
 
 
             first_task_id = samples_info[0]['id']
+            # 注意：这里的URL是硬编码的，实际部署时需要修改
             base_url = "https://edde5d1d946c.ngrok-free.app//"
             button_url = f"{base_url}/?view=recipient&taskId={first_task_id}"
 
