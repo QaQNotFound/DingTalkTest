@@ -13,14 +13,12 @@
         .welcome-header { text-align: center; margin-bottom: 25px; }
         .welcome-header h2 { font-size: 22px; margin: 0; color: #333; }
         .welcome-header p { color: #888; margin-top: 5px; }
-        .loading-text { text-align: center; color: #888; padding: 40px 0; }
 
-
+        /* --- vvv 核心样式修改 vvv --- */
         .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px 20px; /* 减小垂直间距 */ }
         .form-group { margin-bottom: 0; } /* 移除form-group的下边距，统一控制 */
         .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px; }
         .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
-
 
         /* 扫码图标样式 */
         .input-with-icon { position: relative; }
@@ -44,6 +42,7 @@
             margin: 5px 0 0 0;
             padding: 0;
         }
+        /* --- ^^^ 核心样式修改 ^^^ --- */
         .submit-btn { width: 100%; padding: 12px; background-color: #007aff; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; margin-top: 10px; grid-column: 1 / -1; }
 
 
@@ -69,34 +68,22 @@
         .add-btn { flex-grow: 2; padding: 12px 20px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; background-color: #34c759; color: white; }
         .submit-btn { flex-grow: 1; padding: 12px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; background-color: #007aff; color: white; }
 
-
         /* 待办列表样式 */
         .task-list .task-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; border: 1px solid #eee; border-radius: 6px; margin-bottom: 10px; }
         .task-list .task-info span { display: block; color: #666; font-size: 14px; }
         .task-list .task-info .initiator { font-weight: bold; color: #333; }
         .task-list .task-actions button { padding: 8px 16px; background-color: #007aff; color: white; border: none; border-radius: 4px; cursor: pointer; }
 
-
         /* 接收人详情表单样式 */
         .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-        .form-group { margin-bottom: 15px; }
         .form-group.full-width { grid-column: 1 / -1; }
-        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px; }
-        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
-        .form-group input[readonly] { background-color: #f0f0f0; cursor: pointer; }
-
-        .input-with-icon { position: relative; }
-        .input-with-icon input { padding-right: 40px !important; }
-        .scan-icon { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; cursor: pointer; opacity: 0.6; transition: opacity 0.2s; }
-        .scan-icon:hover { opacity: 1; }
-
+        .placeholder-text { color: #888; font-size: 14px; padding-top: 8px; }
 
         /* “全部完成”页面样式 */
         .all-done-page { text-align: center; padding: 60px 20px; }
         .all-done-page .icon { font-size: 60px; color: #34c759; }
         .all-done-page h2 { font-size: 24px; color: #333; margin-top: 20px; }
         .all-done-page p { color: #888; }
-
 
         /* 手机端适配 */
         @media (max-width: 768px) {
