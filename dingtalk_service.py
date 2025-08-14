@@ -9,8 +9,6 @@ import json
 # cache
 cache={}
 
-# ... (get_access_token, get_jsapi_ticket, etc. 函数保持不变) ...
-
 def get_access_token():
     """获取并缓存 access_token (使用稳定的oapi接口)"""
     if "access_token" in cache and cache.get("access_token_expires_at", 0) > time.time():
@@ -67,6 +65,69 @@ def generate_signature(ticket, nonce_str, timestamp, url):
     return hashlib.sha1(s.encode('utf-8')).hexdigest()
 
 
+def get_user_info_by_code(auth_code):
+    access_token = get_access_token()
+    if not access_token: return None
+    try:
+        user_id_url = f"https://oapi.dingtalk.com/user/getuserinfo?access_token={access_token}&code={auth_code}"
+        user_id_response = requests.get(user_id_url)
+        user_id_data = user_id_response.json()
+        if user_id_data.get("errcode") != 0: return None
+        userid = user_id_data["userid"]
+        user_detail_url = f"https://oapi.dingtalk.com/topapi/v2/user/get?access_token={access_token}"
+        detail_payload = {"userid": userid}
+        user_detail_response = requests.post(user_detail_url, json=detail_payload)
+        user_detail_data = user_detail_response.json()
+        if user_detail_data.get("errcode") == 0:
+            return {"nick": user_detail_data["result"]["name"], "unionId": user_detail_data["result"]["unionid"],
+                    "userId": user_detail_data["result"]["userid"]}
+        else:
+            return None
+    except Exception:
+        return None
+
+# === [核心修改] 函数现在返回完整的响应字典或None ===
+def send_work_notification(user_id, title, markdown_content, button_title, button_url):
+    """发送工作通知，并返回钉钉的响应数据"""
+    access_token = get_access_token()
+    if not access_token:
+        return None
+
+    url = f"https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2?access_token={access_token}"
+
+    msg_content = {
+        "msgtype": "action_card",
+        "action_card": {
+            "title": title,
+            "markdown": markdown_content,
+            "single_title": button_title,
+            "single_url": button_url
+        }
+    }
+
+    payload = {
+        "agent_id": config.AGENT_ID,
+        "userid_list": user_id,
+        "msg": msg_content
+    }
+
+    try:
+        response = requests.post(url, json=payload)
+        response.raise_for_status()
+        data = response.json()
+        # 不论成功失败，都返回响应数据
+        return data
+    except Exception as e:
+        print(f"发送oapi卡片式工作通知时网络请求失败: {e}")
+        return None
+
+# ... 以下其他函数保持不变 ...
+def get_userid_by_name(name):
+    all_users = get_all_users()
+    for user in all_users:
+        if user["name"] == name: return user["userid"]
+    return None
+
 def get_all_users():
     if "all_users" in cache and cache.get("all_users_expires_at", 0) > time.time(): return cache["all_users"]
     access_token = get_access_token()
@@ -92,76 +153,7 @@ def get_all_users():
     except Exception:
         return []
 
-
-def get_userid_by_name(name):
-    all_users = get_all_users()
-    for user in all_users:
-        if user["name"] == name: return user["userid"]
-    return None
-
-
-def get_user_info_by_code(auth_code):
-    access_token = get_access_token()
-    if not access_token: return None
-    try:
-        user_id_url = f"https://oapi.dingtalk.com/user/getuserinfo?access_token={access_token}&code={auth_code}"
-        user_id_response = requests.get(user_id_url)
-        user_id_data = user_id_response.json()
-        if user_id_data.get("errcode") != 0: return None
-        userid = user_id_data["userid"]
-        user_detail_url = f"https://oapi.dingtalk.com/topapi/v2/user/get?access_token={access_token}"
-        detail_payload = {"userid": userid}
-        user_detail_response = requests.post(user_detail_url, json=detail_payload)
-        user_detail_data = user_detail_response.json()
-        if user_detail_data.get("errcode") == 0:
-            return {"nick": user_detail_data["result"]["name"], "unionId": user_detail_data["result"]["unionid"],
-                    "userId": user_detail_data["result"]["userid"]}
-        else:
-            return None
-    except Exception:
-        return None
-
-
-def send_work_notification(user_id, title, markdown_content, button_title, button_url):
-    access_token = get_access_token()
-    if not access_token:
-        return False
-
-    url = f"https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2?access_token={access_token}"
-
-    msg_content = {
-        "msgtype": "action_card",
-        "action_card": {
-            "title": title,
-            "markdown": markdown_content,
-            "single_title": button_title,
-            "single_url": button_url
-        }
-    }
-
-    payload = {
-        "agent_id": config.AGENT_ID,
-        "userid_list": user_id,
-        "msg": msg_content  # <-- 核心修正：直接传递字典对象，不再使用json.dumps()
-    }
-
-    try:
-        response = requests.post(url, json=payload)
-        response.raise_for_status()
-        data = response.json()
-        if data.get("errcode") == 0:
-            print(f"成功向 UserID:{user_id} 发送了oapi卡片式工作通知。")
-            return True
-        else:
-            print(f"向 UserID:{user_id} 发送oapi卡片式工作通知失败: {data}")
-            return False
-    except Exception as e:
-        print(f"发送oapi卡片式工作通知时网络请求失败: {e}")
-        return False
-
-
 def get_user_detail_by_id(user_id):
-    """根据UserID获取用户详细信息"""
     access_token = get_access_token()
     if not access_token:
         return None
@@ -172,14 +164,30 @@ def get_user_detail_by_id(user_id):
         user_detail_response.raise_for_status()
         user_detail_data = user_detail_response.json()
         if user_detail_data.get("errcode") == 0:
-            # 只返回我们需要的核心信息
-            return {
-                "name": user_detail_data["result"]["name"],
-                "userid": user_detail_data["result"]["userid"]
-            }
+            return { "name": user_detail_data["result"]["name"], "userid": user_detail_data["result"]["userid"] }
         else:
             print(f"获取用户详情失败 (UserID: {user_id}): {user_detail_data}")
             return None
     except Exception as e:
         print(f"获取用户详情网络请求失败: {e}")
+        return None
+
+def download_media_file(media_id):
+    access_token = get_access_token()
+    if not access_token:
+        print("下载文件失败：无法获取access_token")
+        return None
+    url = f"https://oapi.dingtalk.com/media/get"
+    params = { "access_token": access_token, "media_id": media_id }
+    try:
+        response = requests.get(url, params=params, stream=True)
+        response.raise_for_status()
+        if 'application/json' in response.headers.get('Content-Type', ''):
+            error_data = response.json()
+            print(f"下载文件失败，钉钉返回错误: {error_data}")
+            return None
+        print(f"成功从钉钉下载媒体文件，Media ID: {media_id}")
+        return response.content
+    except requests.exceptions.RequestException as e:
+        print(f"下载钉钉媒体文件时网络请求失败: {e}")
         return None

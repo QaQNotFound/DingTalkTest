@@ -5,7 +5,7 @@ DB_NAME = 'samples.db'
 
 
 def init_db():
-    """初始化数据库，创建样品表（已升级）"""
+    """初始化数据库，创建样品表（已升级，增加图片字段）"""
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute('''
@@ -18,10 +18,9 @@ def init_db():
         status TEXT NOT NULL,
         initiator_userid TEXT NOT NULL,
         created_at INTEGER NOT NULL,
-
-        -- vvv 以下是为接收人详情表单新增的字段 vvv
-        sample_name TEXT,
         tracking_number TEXT,
+
+        sample_name TEXT,
         unit_price REAL,
         quantity INTEGER,
         specification TEXT,
@@ -35,7 +34,11 @@ def init_db():
         user_name TEXT,
         user_userid TEXT,
         remarks TEXT,
-        updated_at INTEGER
+        updated_at INTEGER,
+
+        -- === [新增] 图片字段 ===
+        sample_image TEXT,
+        invoice_image TEXT
     )
     ''')
     conn.commit()
@@ -44,7 +47,7 @@ def init_db():
 
 
 def batch_add_samples(sample_list, initiator_userid):
-    """批量添加样品记录到数据库 (已更新，支持快递单号)"""
+    """批量添加样品记录到数据库"""
     try:
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
@@ -112,7 +115,6 @@ def get_pending_samples_by_userid(user_id):
         conn = sqlite3.connect(DB_NAME)
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
-        # 在SELECT语句中增加了 tracking_number
         cursor.execute('''
             SELECT id, initiator_userid, created_at, tracking_number FROM samples 
             WHERE recipient_userid = ? AND status = ? ORDER BY created_at DESC
@@ -137,3 +139,31 @@ def get_sample_detail_by_id(task_id, user_id):
     except Exception as e:
         print(f"查询样品详情失败: {e}")
         return None
+
+
+# === [新增] 更新图片路径的函数 ===
+def update_image_path(task_id, image_type, file_path):
+    """更新指定任务的图片路径"""
+    conn = None
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+
+        sql = ""
+        if image_type == 'sample':
+            sql = "UPDATE samples SET sample_image = ? WHERE id = ?"
+        elif image_type == 'invoice':
+            sql = "UPDATE samples SET invoice_image = ? WHERE id = ?"
+        else:
+            return False, "无效的图片类型"
+
+        cursor.execute(sql, (file_path, task_id))
+        conn.commit()
+        print(f"任务 {task_id} 的 {image_type} 图片路径已更新为 {file_path}")
+        return True, "图片路径更新成功"
+    except Exception as e:
+        print(f"数据库更新图片路径失败: {e}")
+        return False, str(e)
+    finally:
+        if conn:
+            conn.close()

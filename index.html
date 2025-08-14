@@ -10,6 +10,28 @@
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; padding: 15px; background-color: #f6f6f6; }
         #app { max-width: 800px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+
+        /* === [新增] Toast 提示样式 === */
+        .toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 20px;
+            border-radius: 6px;
+            color: #fff;
+            font-size: 14px;
+            z-index: 9999;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            animation: toast-fade-in 0.3s ease-out;
+        }
+        .toast-success { background-color: #34c759; }
+        .toast-error { background-color: #ff3b30; }
+        @keyframes toast-fade-in {
+            from { opacity: 0; transform: translate(-50%, -20px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+
         .welcome-header { text-align: center; margin-bottom: 25px; }
         .welcome-header h2 { font-size: 22px; margin: 0; color: #333; }
         .welcome-header p { color: #888; margin-top: 5px; }
@@ -21,6 +43,7 @@
         .input-with-icon input { padding-right: 40px !important; }
         .scan-icon { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; cursor: pointer; color: #555; }
         .submit-btn { width: 100%; padding: 12px; background-color: #007aff; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; margin-top: 10px; grid-column: 1 / -1; }
+        .submit-btn:disabled { background-color: #c7c7cc; cursor: not-allowed; }
         .sample-item { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; padding: 15px; border: 1px solid #eee; border-radius: 6px; }
         .sample-fields { flex-grow: 1; display: flex; gap: 10px; align-items: center; }
         .form-group input[readonly] { background-color: #f0f0f0; cursor: pointer; }
@@ -32,17 +55,17 @@
         .actions { display: flex; gap: 15px; margin-top: 20px; align-items: stretch; }
         .actions .add-btn { flex-grow: 3; padding: 12px 20px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; background-color: #34c759; color: white; }
         .actions .submit-btn { flex-grow: 1; width: auto; margin-top: 0; grid-column: auto; }
-
-        /* 待办列表样式优化 */
         .task-list .task-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; border: 1px solid #eee; border-radius: 6px; margin-bottom: 10px; }
         .task-list .task-info { display: flex; flex-direction: column; gap: 5px; }
         .task-list .task-info span { display: block; color: #666; font-size: 14px; }
         .task-list .task-info .initiator { font-weight: bold; color: #333; }
         .task-list .task-info .tracking-number { font-size: 13px; color: #888; }
         .task-list .task-actions button { padding: 8px 16px; background-color: #007aff; color: white; border: none; border-radius: 4px; cursor: pointer; }
-
         .form-group.full-width { grid-column: 1 / -1; }
-        .placeholder-text { color: #888; font-size: 14px; padding-top: 8px; }
+        .image-uploader { margin-top: 5px; }
+        .image-preview { max-width: 150px; max-height: 150px; border-radius: 6px; border: 1px solid #ddd; cursor: pointer; object-fit: cover; margin-bottom: 10px; display: block; }
+        .upload-btn { display: inline-block; padding: 8px 16px; background-color: #f0f0f0; color: #333; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; }
+        .upload-btn:hover { background-color: #e8e8e8; }
         .all-done-page { text-align: center; padding: 60px 20px; }
         .all-done-page .icon { font-size: 60px; color: #34c759; }
         .all-done-page h2 { font-size: 24px; color: #333; margin-top: 20px; }
@@ -58,6 +81,9 @@
 </head>
 <body>
     <div id="app">
+        <!-- === [新增] Toast 组件的 HTML 结构 === -->
+        <div v-if="toast.show" class="toast" :class="'toast-' + toast.type">{{ toast.message }}</div>
+
         <div class="welcome-header">
             <h2 v-if="currentView === 'front_desk_batch'">样品批量签收登记</h2>
             <h2 v-if="currentView === 'recipient_task_list'">我的待办样品</h2>
@@ -99,7 +125,9 @@
                 </div>
                 <div class="actions">
                     <button type="button" @click="addRow" class="add-btn">+ 添加一行样品</button>
-                    <button type="submit" class="submit-btn">提交全部</button>
+                    <button type="submit" class="submit-btn" :disabled="isSubmitting">
+                        {{ isSubmitting ? '正在提交...' : '提交全部' }}
+                    </button>
                 </div>
             </form>
         </div>
@@ -186,13 +214,19 @@
                         <label for="remarks">备注说明</label>
                         <textarea id="remarks" rows="3" v-model="detailForm.remarks"></textarea>
                     </div>
-                     <div class="form-group">
+                    <div class="form-group">
                         <label>样品图片</label>
-                        <div class="placeholder-text">(上传功能待开发)</div>
+                        <div class="image-uploader">
+                            <img v-if="detailForm.sample_image" :src="detailForm.sample_image" @click="previewImage(detailForm.sample_image)" class="image-preview">
+                            <button type="button" @click="uploadImage('sample')" class="upload-btn">{{ detailForm.sample_image ? '重新上传' : '上传图片' }}</button>
+                        </div>
                     </div>
                      <div class="form-group">
                         <label>发票/付款截图</label>
-                        <div class="placeholder-text">(上传功能待开发)</div>
+                        <div class="image-uploader">
+                            <img v-if="detailForm.invoice_image" :src="detailForm.invoice_image" @click="previewImage(detailForm.invoice_image)" class="image-preview">
+                            <button type="button" @click="uploadImage('invoice')" class="upload-btn">{{ detailForm.invoice_image ? '重新上传' : '上传图片' }}</button>
+                        </div>
                     </div>
                     <button type="submit" class="submit-btn">提交详细信息</button>
                 </div>
@@ -225,10 +259,19 @@
                             statusDetail: '', specification: '', purpose: '', remarks: '',
                             handlerName: '', handlerUserId: '',
                             custodianName: '', custodianUserId: '',
-                            userName: '', userUserId: ''
+                            userName: '', userUserId: '',
+                            sample_image: null,
+                            invoice_image: null
                         },
                         countdown: 3,
                         isMobile: false,
+                        isSubmitting: false,
+                        // === [新增] Toast 的数据模型 ===
+                        toast: {
+                            show: false,
+                            message: '',
+                            type: 'success' // 'success' 或 'error'
+                        }
                     }
                 },
                 computed: {
@@ -247,19 +290,45 @@
                     this.configJSAPI();
                 },
                 methods: {
+                    // === [新增] 显示 Toast 的方法 ===
+                    showToast(message, type = 'success') {
+                        this.toast.message = message;
+                        this.toast.type = type;
+                        this.toast.show = true;
+                        // 3秒后自动隐藏
+                        setTimeout(() => {
+                            this.toast.show = false;
+                        }, 3000);
+                    },
                     configJSAPI() {
                         const currentUrl = window.location.href.split('#')[0];
                         fetch('/api/get_jsapi_config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: currentUrl })})
                         .then(response => response.json()).then(config => {
                             this.corpId = config.corpId;
-                            dd.config({ agentId: config.agentId, corpId: config.corpId, timeStamp: config.timeStamp, nonceStr: config.nonceStr, signature: config.signature, jsApiList: [ 'runtime.permission.requestAuthCode', 'biz.contact.complexPicker', 'biz.navigation.close', 'biz.util.scan' ] });
+                            dd.config({
+                                agentId: config.agentId,
+                                corpId: config.corpId,
+                                timeStamp: config.timeStamp,
+                                nonceStr: config.nonceStr,
+                                signature: config.signature,
+                                jsApiList: [
+                                    'runtime.permission.requestAuthCode',
+                                    'biz.contact.complexPicker',
+                                    'biz.navigation.close',
+                                    'biz.util.scan',
+                                    'biz.util.uploadImage',
+                                    'biz.util.previewImage'
+                                ]
+                            });
                             dd.ready(() => { this.initializeView(); });
-                            dd.error((err) => { alert('JSAPI鉴权失败: ' + JSON.stringify(err)); this.isLoading = false; });
+                            dd.error((err) => {
+                                this.showToast('JSAPI鉴权失败，请联系管理员', 'error');
+                                this.isLoading = false;
+                            });
                         });
                     },
                     initializeView() {
                         this.login().then(() => {
-                            // 统一调用此函数，它内部会处理所有视图切换逻辑
                             this.fetchMyTasks();
                         });
                     },
@@ -272,9 +341,15 @@
                                     if (data.nick) {
                                         this.userName = data.nick; this.userId = data.userId;
                                         resolve();
-                                    } else { reject('Login failed'); }
+                                    } else {
+                                        this.showToast('登录失败', 'error');
+                                        reject('Login failed');
+                                    }
                                 });
-                            }).catch(err => reject(err));
+                            }).catch(err => {
+                                this.showToast('获取授权码失败', 'error');
+                                reject(err)
+                            });
                         });
                     },
                     fetchMyTasks(options = {}) {
@@ -288,7 +363,6 @@
                             const frontDeskUserIds = ['0157411255521218866'];
                             const isFrontDesk = frontDeskUserIds.includes(this.userId);
 
-                            // 核心视图判断逻辑
                             if (tasks && tasks.length > 0) {
                                 this.currentView = 'recipient_task_list';
                             } else if (isAfterSubmit) {
@@ -308,7 +382,7 @@
                         .then(res => res.json())
                         .then(detail => {
                             if (detail.error) {
-                                alert(detail.error);
+                                this.showToast(detail.error, 'error');
                                 this.fetchMyTasks();
                                 return;
                             }
@@ -327,6 +401,9 @@
                             this.detailForm.userName = detail.user_name || '';
                             this.detailForm.userUserId = detail.user_userid || '';
                             this.detailForm.remarks = detail.remarks || '';
+                            this.detailForm.sample_image = detail.sample_image || null;
+                            this.detailForm.invoice_image = detail.invoice_image || null;
+
                             this.currentTaskId = task.id;
                             this.currentView = 'recipient_detail';
                             this.isLoading = false;
@@ -342,7 +419,7 @@
                                     this.sampleList[index].recipientUserId = user.emplId;
                                 }
                             },
-                            onFail: (err) => { if (err.errorCode != -1) { alert('选择联系人失败: ' + JSON.stringify(err)); } }
+                            onFail: (err) => { if (err.errorCode != -1) { this.showToast('选择联系人失败', 'error'); } }
                         });
                     },
                     addRow() {
@@ -350,35 +427,37 @@
                     },
                     removeRow(index) { if (this.sampleList.length > 1) { this.sampleList.splice(index, 1); } },
                     submitForm() {
-                        if (!this.userId) { alert('错误：无法获取您的用户信息，请刷新重试！'); return; }
-                        for (const sample of this.sampleList) { if (!sample.recipient.trim()) { alert('请填写所有样品的接收人姓名！'); return; } }
+                        if (this.isSubmitting) return;
+                        if (!this.userId) { this.showToast('无法获取您的用户信息，请刷新重试！', 'error'); return; }
+                        for (const sample of this.sampleList) { if (!sample.recipient.trim()) { this.showToast('请填写所有样品的接收人姓名！', 'error'); return; } }
+
+                        this.isSubmitting = true;
+
                         const payload = { sampleList: this.sampleList, initiatorUserId: this.userId, initiatorUserName: this.userName };
                         fetch('/api/samples/batch_initiate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
                         .then(response => response.json()).then(data => {
                             if (data.success) {
-                                alert('提交成功！');
+                                this.showToast('提交成功！', 'success');
                                 this.sampleList = [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null }];
-                            } else { alert('提交失败: ' + (data.message || data.error)); }
-                        }).catch(error => { alert('网络请求失败，请检查后端服务。'); });
+                            } else { this.showToast('提交失败: ' + (data.message || data.error), 'error'); }
+                        }).catch(error => {
+                            this.showToast('网络请求失败，请检查后端服务', 'error');
+                        }).finally(() => {
+                            this.isSubmitting = false;
+                        });
                     },
                     scanBarcodeForRow(index) {
                         dd.biz.util.scan({
                             type: 'barCode',
-                            onSuccess: (data) => {
-                                this.sampleList[index].trackingNumber = data.text;
-                            },
-                            onFail: (err) => { alert('扫码失败: ' + JSON.stringify(err)); }
+                            onSuccess: (data) => { this.sampleList[index].trackingNumber = data.text; },
+                            onFail: (err) => { this.showToast('扫码失败', 'error'); }
                         });
                     },
                     scanBarcode() {
                         dd.biz.util.scan({
                             type: 'barCode',
-                            onSuccess: (data) => {
-                                this.detailForm.trackingNumber = data.text;
-                            },
-                            onFail: (err) => {
-                                alert('扫码失败: ' + JSON.stringify(err));
-                            }
+                            onSuccess: (data) => { this.detailForm.trackingNumber = data.text; },
+                            onFail: (err) => { this.showToast('扫码失败', 'error'); }
                         });
                     },
                     selectDetailUser(fieldType) {
@@ -392,7 +471,7 @@
                                     this.detailForm[`${fieldType}UserId`] = user.emplId;
                                 }
                             },
-                            onFail: (err) => { if (err.errorCode != -1) { alert('选择联系人失败: ' + JSON.stringify(err)); } }
+                            onFail: (err) => { if (err.errorCode != -1) { this.showToast('选择联系人失败', 'error'); } }
                         });
                     },
                     submitDetailForm() {
@@ -404,10 +483,10 @@
                         .then(res => res.json())
                         .then(data => {
                             if (data.success) {
-                                alert('详细信息提交成功！');
+                                this.showToast('详细信息提交成功！', 'success');
                                 this.fetchMyTasks({ isAfterSubmit: true });
                             } else {
-                                alert('提交失败: ' + data.details);
+                                this.showToast('提交失败: ' + data.details, 'error');
                             }
                         });
                     },
@@ -420,6 +499,56 @@
                                 dd.biz.navigation.close();
                             }
                         }, 1000);
+                    },
+                    uploadImage(imageType) {
+                        if (!this.isMobile) {
+                            this.showToast("请在钉钉移动端使用上传功能", 'error');
+                            return;
+                        }
+                        dd.biz.util.uploadImage({
+                            multiple: false,
+                            onSuccess: (result) => {
+                                const mediaId = result[0];
+                                this.showToast('正在上传图片...', 'success');
+                                fetch('/api/samples/upload_image', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                        taskId: this.currentTaskId,
+                                        mediaId: mediaId,
+                                        imageType: imageType
+                                    })
+                                })
+                                .then(res => res.json())
+                                .then(data => {
+                                    if (data.success) {
+                                        this.showToast('上传成功！', 'success');
+                                        if (imageType === 'sample') {
+                                            this.detailForm.sample_image = data.imageUrl;
+                                        } else if (imageType === 'invoice') {
+                                            this.detailForm.invoice_image = data.imageUrl;
+                                        }
+                                    } else {
+                                        this.showToast('上传失败: ' + (data.error || '未知错误'), 'error');
+                                    }
+                                });
+                            },
+                            onFail: (err) => {
+                                this.showToast('选择图片失败', 'error');
+                            }
+                        });
+                    },
+                    previewImage(imageUrl) {
+                        if (!imageUrl) return;
+                        const fullUrl = window.location.origin + '/' + imageUrl;
+                        dd.biz.util.previewImage({
+                            urls: [fullUrl],
+                            current: fullUrl,
+                            onSuccess: () => {},
+                            onFail: (err) => {
+                                this.showToast('预览失败', 'error');
+                            }
+                        });
                     }
                 }
             });
