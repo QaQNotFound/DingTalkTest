@@ -50,11 +50,22 @@
         .delete-image-btn { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; background-color: rgba(0,0,0,0.6); color: white; border: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; cursor: pointer; line-height: 20px; }
         .add-image-btn { width: 80px; height: 80px; border: 2px dashed #ccc; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #ccc; font-size: 30px; cursor: pointer; background-color: #f9f9f9; }
         .add-image-btn:hover { border-color: #aaa; color: #aaa; }
+        .quick-fill-btn { width: 100%; padding: 10px; background-color: #f0f0f0; color: #333; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font-size: 14px; text-align: center; margin-top: 5px; }
+        .quick-fill-btn:hover { background-color: #e8e8e8; }
         .all-done-page { text-align: center; padding: 60px 20px; }
         .all-done-page .icon { font-size: 60px; color: #34c759; }
         .all-done-page h2 { font-size: 24px; color: #333; margin-top: 20px; }
         .all-done-page p { color: #888; }
         .loading-text { text-align: center; padding: 40px 0; color: #888; }
+        .proactive-action-bar { margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #eee; text-align: center; }
+        .proactive-action-bar .btn {
+            width: 100%;
+            font-size: 16px;
+            background-color: #007aff; /* 改为蓝色 */
+            color: white;
+            border: none; /* 确保没有边框 */
+        }
+        .proactive-action-bar .btn:disabled { background-color: #c7c7cc; cursor: not-allowed; }
         @media (max-width: 768px) {
             .form-grid { grid-template-columns: 1fr; }
             .sample-item { flex-direction: column; align-items: stretch; }
@@ -73,9 +84,7 @@
             <h2 v-if="currentView === 'recipient_detail'">样品信息补充</h2>
             <h2 v-if="currentView === 'all_done_page'">操作完成</h2>
         </div>
-
         <div v-if="isLoading" class="loading-text">正在加载应用，请稍候...</div>
-
         <div v-if="!isLoading && currentView === 'front_desk_batch'">
             <form @submit.prevent="submitForm">
                 <div v-for="(sample, index) in sampleList" :key="index" class="sample-item">
@@ -116,6 +125,12 @@
         </div>
 
         <div v-if="!isLoading && currentView === 'recipient_task_list'" class="task-list">
+            <div class="proactive-action-bar">
+                <button class="btn" @click="createNewSampleTask" :disabled="isCreatingTask">
+                    {{ isCreatingTask ? '正在创建...' : '主动登记样品' }}
+                </button>
+            </div>
+
             <div v-if="myTasks.length > 0">
                 <p>你好, {{ userName }}。以下是等待您补充信息的样品：</p>
                 <div v-for="task in myTasks" :key="task.id" class="task-item">
@@ -130,7 +145,7 @@
                 </div>
             </div>
             <div v-else class="loading-text">
-                <p>太棒了，您没有待处理的样品！</p>
+                <p>您当前没有待处理的样品。</p>
             </div>
         </div>
 
@@ -139,7 +154,7 @@
                 <div class="form-grid">
                     <div class="form-group">
                         <label for="sampleName">样品名称</label>
-                        <input type="text" id="sampleName" v-model="detailForm.sampleName" required>
+                        <input type="text" id="sampleName" v-model="detailForm.sampleName" required placeholder="请输入样品名称">
                     </div>
                     <div class="form-group">
                         <label for="trackingNumber">样品快递单号</label>
@@ -149,16 +164,24 @@
                         </div>
                     </div>
                     <div class="form-group">
+                        <label for="factoryContactPerson">工厂联系人</label>
+                        <input type="text" id="factoryContactPerson" v-model="detailForm.factoryContactPerson" placeholder="请输入联系人姓名">
+                    </div>
+                    <div class="form-group">
+                        <label for="factoryContactMethod">联系方式</label>
+                        <input type="text" id="factoryContactMethod" v-model="detailForm.factoryContactMethod" placeholder="请输入电话或微信">
+                    </div>
+                    <div class="form-group">
                         <label for="unitPrice">样品单价 (元)</label>
-                        <input type="number" id="unitPrice" v-model.number="detailForm.unitPrice" min="0" step="0.01" placeholder="请输入单价">
+                        <input type="number" id="unitPrice" v-model.number="detailForm.unitPrice"  placeholder="请输入单价">
                     </div>
                     <div class="form-group">
                         <label for="quantity">样品数量</label>
-                        <input type="number" id="quantity" v-model.number="detailForm.quantity" min="1" placeholder="请输入数量">
+                        <input type="number" id="quantity" v-model.number="detailForm.quantity"  placeholder="请输入数量">
                     </div>
                     <div class="form-group">
                         <label for="totalAmount">样品总金额 (元)</label>
-                        <input type="text" id="totalAmount" :value="totalAmount" readonly>
+                        <input type="text" id="totalAmount" :value="totalAmount" placeholder="总金额支持自动计算">
                     </div>
                      <div class="form-group">
                         <label for="status">在库状态</label>
@@ -166,13 +189,13 @@
                             <option value="in_company">在公司</option>
                             <option value="to_factory">已寄给工厂</option>
                             <option value="to_customer">已寄给客人</option>
-                            <option value="to_factory_proto">已寄给工厂打样</option>
                         </select>
                     </div>
                     <div class="form-group full-width" v-if="detailForm.status !== 'in_company'">
                         <label for="statusDetail">具体去向说明 (必填)</label>
                         <input type="text" id="statusDetail" v-model="detailForm.statusDetail" placeholder="例如：寄给哪个工厂/客人">
                     </div>
+
                     <div class="form-group full-width">
                         <label for="specification">样品规格</label>
                         <textarea id="specification" rows="3" v-model="detailForm.specification"></textarea>
@@ -181,17 +204,21 @@
                         <label for="purpose">样品用途</label>
                         <textarea id="purpose" rows="3" v-model="detailForm.purpose"></textarea>
                     </div>
+
                     <div class="form-group">
                         <label for="handler">经办人</label>
-                        <input type="text" id="handler" v-model="detailForm.handlerName" @click="selectDetailUser('handler')" readonly required placeholder="请点击选择">
+                        <input type="text" id="handler" v-model="detailForm.handlerName" @click="selectDetailUser('handler')" readonly required placeholder="请点击选择经办人">
                     </div>
                     <div class="form-group">
                         <label for="custodian">保管人</label>
-                        <input type="text" id="custodian" v-model="detailForm.custodianName" @click="selectDetailUser('custodian')" readonly required placeholder="请点击选择">
+                        <input type="text" id="custodian" v-model="detailForm.custodianName" @click="selectDetailUser('custodian')" readonly required placeholder="请点击选择保管人">
                     </div>
                     <div class="form-group">
                         <label for="user">使用人</label>
-                        <input type="text" id="user" v-model="detailForm.userName" @click="selectDetailUser('user')" readonly required placeholder="请点击选择">
+                        <input type="text" id="user" v-model="detailForm.userName" @click="selectDetailUser('user')" readonly required placeholder="请点击选择使用人">
+                    </div>
+                    <div class="form-group full-width">
+                        <button type="button" @click="fillAllUsers" class="quick-fill-btn">一键填写经办/保管/使用人</button>
                     </div>
                     <div class="form-group full-width">
                         <label for="remarks">备注说明</label>
@@ -245,17 +272,20 @@
                         sampleList: [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null }],
                         myTasks: [],
                         detailForm: {
-                            sampleName: '', trackingNumber: '', unitPrice: null, quantity: 1, status: 'in_company',
+                            sampleName: '', trackingNumber: '', unitPrice: null, quantity: null, status: 'in_company',
                             statusDetail: '', specification: '', purpose: '', remarks: '',
                             handlerName: '', handlerUserId: '',
                             custodianName: '', custodianUserId: '',
                             userName: '', userUserId: '',
                             sample_image: [],
-                            invoice_image: []
+                            invoice_image: [],
+                            factoryContactPerson: '',
+                            factoryContactMethod: ''
                         },
                         countdown: 3,
                         isMobile: false,
                         isSubmitting: false,
+                        isCreatingTask: false,
                         toast: {
                             show: false,
                             message: '',
@@ -284,11 +314,9 @@
                         if (this.toast.timeoutId) {
                             clearTimeout(this.toast.timeoutId);
                         }
-
                         this.toast.message = message;
                         this.toast.type = type;
                         this.toast.show = true;
-
                         if (duration > 0) {
                             this.toast.timeoutId = setTimeout(() => {
                                 this.toast.show = false;
@@ -354,10 +382,9 @@
                                 this.isLoading = false;
                             });
                     },
-                    // === [核心修改] 增加了对 admin 角色的判断 ===
+                    // === [核心修改] 调整了普通用户无待办时的默认视图 ===
                     determineInitialView(options = {}) {
                         const isAfterSubmit = options.isAfterSubmit || false;
-                        // 管理员也拥有前台权限
                         const hasFrontDeskAccess = this.userRole === 'front_desk' || this.userRole === 'admin';
 
                         if (this.myTasks.length > 0) {
@@ -368,8 +395,8 @@
                         } else if (hasFrontDeskAccess) {
                             this.currentView = 'front_desk_batch';
                         } else {
-                            this.currentView = 'all_done_page';
-                            this.startCountdownToClose();
+                            // 普通用户没有待办时，也显示待办页（可以看到主动登记按钮）
+                            this.currentView = 'recipient_task_list';
                         }
                     },
                     fetchMyTasks(options = {}) {
@@ -414,11 +441,38 @@
                             this.detailForm.remarks = detail.remarks || '';
                             this.detailForm.sample_image = detail.sample_image || [];
                             this.detailForm.invoice_image = detail.invoice_image || [];
+                            this.detailForm.factoryContactPerson = detail.factory_contact_person || '';
+                            this.detailForm.factoryContactMethod = detail.factory_contact_method || '';
 
                             this.currentTaskId = task.id;
                             this.currentView = 'recipient_detail';
                             this.isLoading = false;
                         }).catch(() => { this.isLoading = false; });
+                    },
+                    createNewSampleTask() {
+                        if (this.isCreatingTask) return;
+                        this.isCreatingTask = true;
+
+                        fetch('/api/samples/create_new', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ userId: this.userId, userName: this.userName })
+                        })
+                        .then(res => res.json())
+                        .then(data => {
+                            if (data.success) {
+                                this.showToast('新样品创建成功，请填写详情', 'success');
+                                this.viewTaskDetail({ id: data.new_task_id });
+                            } else {
+                                this.showToast('创建失败: ' + data.error, 'error');
+                            }
+                        })
+                        .catch(err => {
+                            this.showToast('网络请求失败', 'error');
+                        })
+                        .finally(() => {
+                            this.isCreatingTask = false;
+                        });
                     },
                     selectRecipient(index) {
                         dd.biz.contact.complexPicker({
@@ -490,6 +544,30 @@
                                 }
                             },
                             onFail: (err) => { if (err.errorCode != -1) { this.showToast('选择联系人失败', 'error'); } }
+                        });
+                    },
+                    fillAllUsers() {
+                        dd.biz.contact.complexPicker({
+                            title: "选择负责人",
+                            corpId: this.corpId,
+                            multiple: false,
+                            maxUsers: 1,
+                            onSuccess: (res) => {
+                                if (res.users && res.users.length > 0) {
+                                    const user = res.users[0];
+                                    this.detailForm.handlerName = user.name;
+                                    this.detailForm.handlerUserId = user.emplId;
+                                    this.detailForm.custodianName = user.name;
+                                    this.detailForm.custodianUserId = user.emplId;
+                                    this.detailForm.userName = user.name;
+                                    this.detailForm.userUserId = user.emplId;
+                                }
+                            },
+                            onFail: (err) => {
+                                if (err && err.errorCode != -1) {
+                                    this.showToast('选择联系人失败', 'error');
+                                }
+                            }
                         });
                     },
                     submitDetailForm() {

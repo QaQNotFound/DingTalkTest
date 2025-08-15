@@ -1,8 +1,8 @@
 import sqlite3
 import time
 import json
-import config  # 导入config
-import dingtalk_service  # 导入dingtalk_service
+import config
+import dingtalk_service
 
 DB_NAME = 'samples.db'
 
@@ -12,7 +12,6 @@ def init_db():
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
 
-    # 创建样品表
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS samples (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -40,11 +39,12 @@ def init_db():
         remarks TEXT,
         updated_at INTEGER,
         sample_image TEXT,
-        invoice_image TEXT
+        invoice_image TEXT,
+        factory_contact_person TEXT,
+        factory_contact_method TEXT
     )
     ''')
 
-    # === [新增] 创建用户表 ===
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS users (
         user_id TEXT PRIMARY KEY,
@@ -57,17 +57,14 @@ def init_db():
     conn.close()
     print("数据库和所有表已成功初始化或已存在。")
 
-    # === [新增] 初始化管理员 ===
     initialize_admins()
 
 
-# === [新增] 初始化或更新管理员的函数 ===
 def initialize_admins():
     """将config中定义的用户设置为管理员"""
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     for user_id in config.INITIAL_ADMIN_USER_IDS:
-        # 检查用户是否存在
         cursor.execute("SELECT role FROM users WHERE user_id = ?", (user_id,))
         user = cursor.fetchone()
 
@@ -75,13 +72,11 @@ def initialize_admins():
         user_name = user_info['name'] if user_info else '未知管理员'
 
         if user:
-            # 如果用户存在但不是管理员，则更新
             if user[0] != 'admin':
                 cursor.execute("UPDATE users SET role = ?, user_name = ? WHERE user_id = ?",
                                ('admin', user_name, user_id))
                 print(f"用户 {user_name} ({user_id}) 的角色已更新为管理员。")
         else:
-            # 如果用户不存在，则插入
             cursor.execute("INSERT INTO users (user_id, user_name, role) VALUES (?, ?, ?)",
                            (user_id, user_name, 'admin'))
             print(f"初始管理员 {user_name} ({user_id}) 已添加。")
@@ -89,7 +84,6 @@ def initialize_admins():
     conn.close()
 
 
-# === [新增] 获取用户角色 ===
 def get_user_role(user_id):
     """获取指定用户的角色，如果用户不存在则创建"""
     conn = sqlite3.connect(DB_NAME)
@@ -101,10 +95,9 @@ def get_user_role(user_id):
         conn.close()
         return user[0]
     else:
-        # 如果用户不在表中，自动为他创建一个记录
         user_info = dingtalk_service.get_user_detail_by_id(user_id)
         user_name = user_info['name'] if user_info else '未知用户'
-        role = 'recipient'  # 默认为普通用户
+        role = 'recipient'
         cursor.execute("INSERT INTO users (user_id, user_name, role) VALUES (?, ?, ?)", (user_id, user_name, role))
         conn.commit()
         conn.close()
@@ -112,7 +105,27 @@ def get_user_role(user_id):
         return role
 
 
-# === [新增] 获取所有用户列表 ===
+# === [核心修改] 增加了 payment_type 的默认值 ===
+def create_new_sample(user_id, user_name):
+    """由接收人主动创建一条样品记录"""
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+        current_time = int(time.time())
+        # 增加 payment_type 字段并提供默认值 'prepaid'
+        cursor.execute('''
+            INSERT INTO samples (recipient_name, recipient_userid, status, initiator_userid, created_at, payment_type)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', (user_name, user_id, 'pending_info', user_id, current_time, 'prepaid'))
+        new_id = cursor.lastrowid
+        conn.commit()
+        conn.close()
+        return True, new_id
+    except Exception as e:
+        print(f"主动创建样品失败: {e}")
+        return False, str(e)
+
+
 def get_all_users():
     conn = sqlite3.connect(DB_NAME)
     conn.row_factory = sqlite3.Row
@@ -123,7 +136,6 @@ def get_all_users():
     return users
 
 
-# === [新增] 设置用户角色 ===
 def set_user_role(user_id, role):
     try:
         conn = sqlite3.connect(DB_NAME)
@@ -136,7 +148,6 @@ def set_user_role(user_id, role):
         return False, str(e)
 
 
-# === [新增] 获取所有样品数据（用于后台） ===
 def get_all_samples():
     conn = sqlite3.connect(DB_NAME)
     conn.row_factory = sqlite3.Row
@@ -147,7 +158,6 @@ def get_all_samples():
     return samples
 
 
-# ... 其他函数保持不变 ...
 def batch_add_samples(sample_list, initiator_userid):
     try:
         conn = sqlite3.connect(DB_NAME)
@@ -158,17 +168,11 @@ def batch_add_samples(sample_list, initiator_userid):
                 INSERT INTO samples (recipient_name, recipient_userid, payment_type, payment_amount, status, initiator_userid, created_at, tracking_number)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
-                sample.get('recipient'),
-                sample.get('recipientUserId'),
-                sample.get('paymentType'),
-                sample.get('paymentAmount'),
-                'pending_info',
-                initiator_userid,
-                int(time.time()),
-                sample.get('trackingNumber')
+                sample.get('recipient'), sample.get('recipientUserId'), sample.get('paymentType'),
+                sample.get('paymentAmount'), 'pending_info', initiator_userid,
+                int(time.time()), sample.get('trackingNumber')
             ))
             new_ids.append(cursor.lastrowid)
-
         conn.commit()
         conn.close()
         return True, f"成功提交 {len(sample_list)} 条样品记录。", new_ids
@@ -189,6 +193,7 @@ def update_sample_details(task_id, details):
                 handler_name = ?, handler_userid = ?, custodian_name = ?, custodian_userid = ?,
                 user_name = ?, user_userid = ?, remarks = ?,
                 sample_image = ?, invoice_image = ?,
+                factory_contact_person = ?, factory_contact_method = ?,
                 status = ?, updated_at = ?
             WHERE id = ?
         ''', (
@@ -198,6 +203,7 @@ def update_sample_details(task_id, details):
             details.get('custodianUserId'),
             details.get('userName'), details.get('userUserId'), details.get('remarks'),
             sample_images_json, invoice_images_json,
+            details.get('factoryContactPerson'), details.get('factoryContactMethod'),
             'completed',
             int(time.time()),
             task_id
@@ -206,6 +212,7 @@ def update_sample_details(task_id, details):
         conn.close()
         return True, "更新成功"
     except Exception as e:
+        print(f"数据库更新失败: {e}")
         return False, str(e)
 
 
