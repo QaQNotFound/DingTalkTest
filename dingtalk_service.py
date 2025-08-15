@@ -5,9 +5,12 @@ import string
 import hashlib
 import config
 import json
+import hmac
+import base64
 
 # cache
-cache={}
+cache = {}
+
 
 def get_access_token():
     """获取并缓存 access_token (使用稳定的oapi接口)"""
@@ -25,7 +28,6 @@ def get_access_token():
             expires_in = data["expires_in"]
             cache["access_token"] = access_token
             cache["access_token_expires_at"] = time.time() + expires_in - 300
-            print("通过oapi接口，获取了 access_token")
             return access_token
         else:
             print(f"获取 access_token 失败: {data}")
@@ -50,7 +52,6 @@ def get_jsapi_ticket(access_token):
             expires_in = data["expires_in"]
             cache["jsapi_ticket"] = ticket
             cache["jsapi_ticket_expires_at"] = time.time() + expires_in - 300
-            print("通过oapi接口，获取了 jsapi_ticket")
             return ticket
         else:
             print(f"获取 jsapi_ticket 失败: {data}")
@@ -86,69 +87,26 @@ def get_user_info_by_code(auth_code):
     except Exception:
         return None
 
+
 def send_work_notification(user_id, title, markdown_content, button_title, button_url):
-    """发送工作通知，并返回钉钉的响应数据"""
     access_token = get_access_token()
     if not access_token:
         return None
-
     url = f"https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2?access_token={access_token}"
-
     msg_content = {
         "msgtype": "action_card",
-        "action_card": {
-            "title": title,
-            "markdown": markdown_content,
-            "single_title": button_title,
-            "single_url": button_url
-        }
+        "action_card": {"title": title, "markdown": markdown_content, "single_title": button_title,
+                        "single_url": button_url}
     }
-
-    payload = {
-        "agent_id": config.AGENT_ID,
-        "userid_list": user_id,
-        "msg": msg_content
-    }
-
+    payload = {"agent_id": config.AGENT_ID, "userid_list": user_id, "msg": msg_content}
     try:
         response = requests.post(url, json=payload)
         response.raise_for_status()
-        data = response.json()
-        return data
+        return response.json()
     except Exception as e:
         print(f"发送oapi卡片式工作通知时网络请求失败: {e}")
         return None
 
-def get_userid_by_name(name):
-    all_users = get_all_users()
-    for user in all_users:
-        if user["name"] == name: return user["userid"]
-    return None
-
-def get_all_users():
-    if "all_users" in cache and cache.get("all_users_expires_at", 0) > time.time(): return cache["all_users"]
-    access_token = get_access_token()
-    if not access_token: return []
-    all_users = []
-    try:
-        dept_list_url = f"https://oapi.dingtalk.com/topapi/v2/department/listsub?access_token={access_token}"
-        dept_response = requests.post(dept_list_url, json={})
-        departments = dept_response.json().get("result", [])
-        user_list_url = f"https://oapi.dingtalk.com/topapi/v2/user/list?access_token={access_token}"
-        for dept in departments:
-            dept_id = dept["dept_id"]
-            cursor = 0
-            while True:
-                user_response = requests.post(user_list_url, json={"dept_id": dept_id, "cursor": cursor, "size": 100})
-                user_data = user_response.json().get("result", {})
-                all_users.extend(user_data.get("list", []))
-                cursor = user_data.get("next_cursor")
-                if not cursor: break
-        cache["all_users"] = all_users;
-        cache["all_users_expires_at"] = time.time() + 600
-        return all_users
-    except Exception:
-        return []
 
 def get_user_detail_by_id(user_id):
     access_token = get_access_token()
@@ -161,10 +119,67 @@ def get_user_detail_by_id(user_id):
         user_detail_response.raise_for_status()
         user_detail_data = user_detail_response.json()
         if user_detail_data.get("errcode") == 0:
-            return { "name": user_detail_data["result"]["name"], "userid": user_detail_data["result"]["userid"] }
+            return {"name": user_detail_data["result"]["name"], "userid": user_detail_data["result"]["userid"]}
         else:
             print(f"获取用户详情失败 (UserID: {user_id}): {user_detail_data}")
             return None
     except Exception as e:
         print(f"获取用户详情网络请求失败: {e}")
+        return None
+
+
+# === [新增] 通过SNS临时授权码获取用户信息（用于扫码登录） ===
+def get_user_info_by_sns_code(tmp_auth_code):
+    """使用扫码登录获取的临时授权码，获取用户unionid"""
+    url = "https://oapi.dingtalk.com/sns/getuserinfo_bycode"
+    timestamp = str(int(time.time() * 1000))
+
+    # 构造签名
+    signature = hmac.new(
+        config.LOGIN_APP_SECRET.encode('utf-8'),
+        timestamp.encode('utf-8'),
+        hashlib.sha256
+    ).digest()
+    signature_base64 = base64.b64encode(signature).decode('utf-8')
+
+    params = {
+        "accessKey": config.LOGIN_APP_ID,
+        "timestamp": timestamp,
+        "signature": signature_base64
+    }
+    data = {"tmp_auth_code": tmp_auth_code}
+
+    try:
+        response = requests.post(url, params=params, headers={'Content-Type': 'application/json'},
+                                 data=json.dumps(data))
+        response.raise_for_status()
+        result = response.json()
+        if result.get("errcode") == 0:
+            return result.get("user_info")
+        else:
+            print(f"通过sns_code获取用户信息失败: {result}")
+            return None
+    except requests.exceptions.RequestException as e:
+        print(f"通过sns_code获取用户信息网络请求失败: {e}")
+        return None
+
+
+# === [新增] 通过 unionid 获取用户的 userid ===
+def get_userid_by_unionid(unionid):
+    access_token = get_access_token()
+    if not access_token:
+        return None
+    url = f"https://oapi.dingtalk.com/topapi/user/getbyunionid?access_token={access_token}"
+    params = {"unionid": unionid}
+    try:
+        response = requests.get(url, params=params)
+        response.raise_for_status()
+        data = response.json()
+        if data.get("errcode") == 0:
+            return data.get("result", {}).get("userid")
+        else:
+            print(f"通过unionid获取userid失败: {data}")
+            return None
+    except requests.exceptions.RequestException as e:
+        print(f"通过unionid获取userid网络请求失败: {e}")
         return None
