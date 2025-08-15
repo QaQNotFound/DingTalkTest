@@ -10,10 +10,9 @@ from datetime import datetime
 import json
 import pandas as pd
 from io import BytesIO
-from urllib.parse import urlencode
 
 app = Flask(__name__)
-CORS(app, supports_credentials=True)
+CORS(app, supports_credentials=True)  # 允许跨域携带cookie
 
 # === [新增] Session 配置 ===
 app.config["SECRET_KEY"] = os.urandom(24)
@@ -46,27 +45,21 @@ def serve_upload(filename):
     return send_from_directory(UPLOAD_FOLDER, filename)
 
 
+# --- H5微应用相关API (保持不变) ---
 @app.route('/api/get_jsapi_config', methods=['POST'])
 def get_jsapi_config():
     current_url = request.json.get('url')
-    if not current_url:
-        return jsonify({"error": "Missing url"}), 400
+    if not current_url: return jsonify({"error": "Missing url"}), 400
     access_token = dingtalk_service.get_access_token()
-    if not access_token:
-        return jsonify({"error": "Could not get access_token"}), 500
+    if not access_token: return jsonify({"error": "Could not get access_token"}), 500
     jsapi_ticket = dingtalk_service.get_jsapi_ticket(access_token)
-    if not jsapi_ticket:
-        return jsonify({"error": "Could not get jsapi_ticket"}), 500
+    if not jsapi_ticket: return jsonify({"error": "Could not get jsapi_ticket"}), 500
     timestamp = int(time.time())
     nonce_str = ''.join(random.choice(string.ascii_letters + string.digits) for _ in range(16))
     signature = dingtalk_service.generate_signature(jsapi_ticket, nonce_str, timestamp, current_url)
     config_data = {
-        "corpId": config.CORP_ID,
-        "agentId": config.AGENT_ID,
-        "timeStamp": timestamp,
-        "nonceStr": nonce_str,
-        "signature": signature,
-        "url": current_url
+        "corpId": config.CORP_ID, "agentId": config.AGENT_ID, "timeStamp": timestamp,
+        "nonceStr": nonce_str, "signature": signature, "url": current_url
     }
     return jsonify(config_data)
 
@@ -74,8 +67,7 @@ def get_jsapi_config():
 @app.route('/api/login', methods=['POST'])
 def login():
     auth_code = request.json.get('authCode')
-    if not auth_code:
-        return jsonify({"error": "Missing authCode"}), 400
+    if not auth_code: return jsonify({"error": "Missing authCode"}), 400
     user_info = dingtalk_service.get_user_info_by_code(auth_code)
     if user_info:
         return jsonify(user_info)
@@ -86,67 +78,51 @@ def login():
 @app.route('/api/check_permission', methods=['GET'])
 def check_permission():
     user_id = request.args.get('userId')
-    if not user_id:
-        return jsonify({"error": "Missing userId"}), 400
+    if not user_id: return jsonify({"error": "Missing userId"}), 400
     role = database.get_user_role(user_id)
     return jsonify({"role": role})
 
 
-# === [新增] 管理员登录 - 获取登录信息 ===
-@app.route('/api/admin/get_login_params')
-def get_login_params():
-    # **重要：请将下面的URL替换成您配置的回调地址**
-    redirect_uri = "https://edde5d1d946c.ngrok-free.app/api/admin/callback"
+# --- 管理员后台相关API ---
 
-    pc_login_params = {
-        'appid': config.LOGIN_APP_ID,
-        'response_type': 'code',
-        'scope': 'snsapi_login',
-        'state': 'STATE',
-        'redirect_uri': redirect_uri
-    }
-    pc_login_url = f"https://login.dingtalk.com/oauth2/sns_authorize?{urlencode(pc_login_params)}"
-
-    qr_login_params = {
-        'appid': config.LOGIN_APP_ID,
-        'response_type': 'code',
-        'scope': 'snsapi_scan',
-        'state': 'STATE',
-        'redirect_uri': redirect_uri
-    }
-    qr_login_url = f"https://login.dingtalk.com/oauth2/qrconnect?{urlencode(qr_login_params)}"
-
-    return jsonify({"pcLoginUrl": pc_login_url, "qrLoginUrl": qr_login_url})
-
-
-# === [新增] 管理员登录 - 登录回调 ===
-@app.route('/api/admin/callback')
-def admin_callback():
-    code = request.args.get('code')
+# === [新增] 管理员后台免登接口 ===
+@app.route('/api/admin/login', methods=['POST'])
+def admin_sso_login():
+    code = request.json.get('code')
     if not code:
-        return "登录失败：缺少授权码", 400
+        return jsonify({"success": False, "error": "缺少免登授权码"}), 400
 
-    sns_user_info = dingtalk_service.get_user_info_by_sns_code(code)
-    if not sns_user_info or 'unionid' not in sns_user_info:
-        return "通过code获取用户信息失败", 500
+    # 1. 获取SSO Token
+    sso_token = dingtalk_service.get_sso_token()
+    if not sso_token:
+        return jsonify({"success": False, "error": "获取SSO Token失败"}), 500
 
-    unionid = sns_user_info['unionid']
-    user_id = dingtalk_service.get_userid_by_unionid(unionid)
-    if not user_id:
-        return f"该用户({sns_user_info.get('nick', '')})可能不在本企业组织架构内", 403
+    # 2. 获取用户信息
+    user_info = dingtalk_service.get_sso_user_info(sso_token, code)
+    if not user_info or 'userid' not in user_info:
+        return jsonify({"success": False, "error": "获取用户信息失败"}), 500
 
+    user_id = user_info['userid']
+    user_name = user_info.get('name', '未知用户')
+
+    # 3. 检查角色权限
     role = database.get_user_role(user_id)
     if role != 'admin':
-        return f"权限不足：用户 {sns_user_info.get('nick', '')} 不是管理员", 403
+        return jsonify({"success": False, "error": f"用户 {user_name} 权限不足"}), 403
 
+    # 4. 登录成功，写入session
     session['user_id'] = user_id
-    session['user_name'] = sns_user_info.get('nick')
+    session['user_name'] = user_name
     session['role'] = role
 
-    return redirect('/admin')
+    return jsonify({
+        "success": True,
+        "userId": user_id,
+        "userName": user_name
+    })
 
 
-# === [新增] 管理员登录 - 获取当前用户信息 ===
+# === [新增] 获取当前登录管理员信息 ===
 @app.route('/api/admin/me')
 def get_current_admin():
     if 'user_id' in session and session.get('role') == 'admin':
@@ -159,7 +135,7 @@ def get_current_admin():
         return jsonify({"isLoggedIn": False})
 
 
-# === [新增] 管理员登录 - 退出登录 ===
+# === [新增] 退出登录 ===
 @app.route('/api/admin/logout')
 def admin_logout():
     session.clear()
@@ -169,16 +145,14 @@ def admin_logout():
 # === [修改] 所有管理员API都通过 session 验证权限 ===
 @app.route('/api/admin/users', methods=['GET'])
 def admin_get_users():
-    if session.get('role') != 'admin':
-        return jsonify({"error": "无权访问"}), 403
+    if session.get('role') != 'admin': return jsonify({"error": "无权访问"}), 403
     users = database.get_all_users()
     return jsonify(users)
 
 
 @app.route('/api/admin/set_role', methods=['POST'])
 def admin_set_role():
-    if session.get('role') != 'admin':
-        return jsonify({"error": "无权访问"}), 403
+    if session.get('role') != 'admin': return jsonify({"error": "无权访问"}), 403
     data = request.json
     target_user_id = data.get('targetUserId')
     new_role = data.get('newRole')
@@ -191,20 +165,17 @@ def admin_set_role():
 
 @app.route('/api/admin/all_samples', methods=['GET'])
 def admin_get_all_samples():
-    if session.get('role') != 'admin':
-        return jsonify({"error": "无权访问"}), 403
+    if session.get('role') != 'admin': return jsonify({"error": "无权访问"}), 403
     samples = database.get_all_samples()
     return jsonify(samples)
 
 
 @app.route('/api/admin/export_excel', methods=['GET'])
 def admin_export_excel():
-    if session.get('role') != 'admin':
-        return "无权访问", 403
+    if session.get('role') != 'admin': return "无权访问", 403
     try:
         samples_data = database.get_all_samples()
-        if not samples_data:
-            return "没有数据可以导出", 404
+        if not samples_data: return "没有数据可以导出", 404
         df = pd.DataFrame(samples_data)
         df['created_at'] = pd.to_datetime(df['created_at'], unit='s').dt.tz_localize('UTC').dt.tz_convert(
             'Asia/Shanghai').dt.strftime('%Y-%m-%d %H:%M:%S')
@@ -225,7 +196,7 @@ def admin_export_excel():
         return "服务器导出错误", 500
 
 
-# ... 其他API接口保持不变 ...
+# ... 其他普通用户API保持不变 ...
 @app.route('/api/samples/batch_initiate', methods=['POST'])
 def batch_initiate_samples():
     data = request.json

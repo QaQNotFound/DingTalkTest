@@ -15,7 +15,7 @@
         .tab-button { padding: 15px 20px; cursor: pointer; border: none; background: none; font-size: 16px; color: #555; }
         .tab-button.active { color: #007aff; border-bottom: 2px solid #007aff; font-weight: bold; }
         .content { padding: 20px; }
-        .loading { text-align: center; padding: 50px; color: #888; }
+        .message-box { text-align: center; padding: 50px; color: #888; }
         table { width: 100%; border-collapse: collapse; margin-top: 20px; }
         th, td { border: 1px solid #ddd; padding: 12px; text-align: left; font-size: 14px; word-break: break-all; }
         th { background-color: #f8f8f8; font-weight: bold; }
@@ -24,27 +24,19 @@
         .btn { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; text-decoration: none; display: inline-block; }
         .btn-primary { background-color: #007aff; color: white; }
         .btn-secondary { background-color: #f0f0f0; color: #333; }
-        .login-container { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 80px 20px; }
-        .login-container h2 { margin-bottom: 30px; }
-        .login-container .btn { min-width: 200px; text-align: center; margin-bottom: 15px; }
-        #qr-iframe { width: 300px; height: 300px; border: none; }
-        .switch-login-method { color: #007aff; cursor: pointer; text-decoration: underline; }
     </style>
 </head>
 <body>
     <div id="app">
-        <div v-if="isLoading" class="loading">正在加载...</div>
+        <div v-if="isLoading" class="message-box">
+            <h2>正在登录并验证您的管理员身份...</h2>
+            <p>{{ statusMessage }}</p>
+        </div>
 
-        <div v-else-if="!user.isLoggedIn" class="login-container">
-            <h2>样品管理后台登录</h2>
-            <div v-if="loginMethod === 'pc'">
-                <a :href="pcLoginUrl" class="btn btn-primary">通过钉钉客户端登录</a>
-                <p><span @click="loginMethod = 'qr'" class="switch-login-method">或使用扫码登录</span></p>
-            </div>
-            <div v-if="loginMethod === 'qr'">
-                <iframe id="qr-iframe" :src="qrLoginUrl"></iframe>
-                <p><span @click="loginMethod = 'pc'" class="switch-login-method">切换到客户端登录</span></p>
-            </div>
+        <div v-else-if="!user.isLoggedIn" class="message-box">
+            <h2>登录失败</h2>
+            <p>{{ statusMessage }}</p>
+            <p>请确认您是已授权的管理员，并已登录钉钉后台。</p>
         </div>
 
         <div v-else>
@@ -101,10 +93,8 @@
             data() {
                 return {
                     isLoading: true,
+                    statusMessage: '正在获取免登授权码...',
                     user: { isLoggedIn: false, userName: '', userId: '' },
-                    loginMethod: 'pc',
-                    pcLoginUrl: '',
-                    qrLoginUrl: '',
                     currentTab: 'roles',
                     users: [],
                     samples: []
@@ -115,25 +105,43 @@
             },
             methods: {
                 initialize() {
-                    fetch('/api/admin/me')
-                        .then(res => res.json())
-                        .then(data => {
-                            if (data.isLoggedIn) {
-                                this.user = data;
-                                this.loadAdminData();
-                            } else {
-                                this.fetchLoginParams();
-                            }
-                        })
-                        .finally(() => { this.isLoading = false; });
-                },
-                fetchLoginParams() {
-                    fetch('/api/admin/get_login_params')
-                        .then(res => res.json())
-                        .then(data => {
-                            this.pcLoginUrl = data.pcLoginUrl;
-                            this.qrLoginUrl = data.qrLoginUrl;
-                        });
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const code = urlParams.get('code');
+
+                    if (!code) {
+                        this.statusMessage = '错误：URL中未找到免登授权码(code)。';
+                        this.isLoading = false;
+                        return;
+                    }
+
+                    this.statusMessage = '授权码已获取，正在提交后端验证...';
+
+                    fetch('/api/admin/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ code: code })
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            this.statusMessage = '验证成功，正在加载后台数据...';
+                            this.user = {
+                                isLoggedIn: true,
+                                userName: data.userName,
+                                userId: data.userId
+                            };
+                            this.loadAdminData();
+                        } else {
+                            this.statusMessage = '登录失败：' + data.error;
+                        }
+                    })
+                    .catch(err => {
+                        this.statusMessage = '登录请求失败，请检查后端服务。';
+                        console.error(err);
+                    })
+                    .finally(() => {
+                        this.isLoading = false;
+                    });
                 },
                 loadAdminData() {
                     this.fetchUsers();
@@ -162,8 +170,9 @@
                 },
                 logout() {
                     fetch('/api/admin/logout').then(() => {
+                        alert('您已退出登录，请重新从钉钉后台进入。');
                         this.user.isLoggedIn = false;
-                        this.fetchLoginParams();
+                        this.statusMessage = '您已退出，请重新从钉钉后台进入。';
                     });
                 },
                 formatTimestamp(ts) {
