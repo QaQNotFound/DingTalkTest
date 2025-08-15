@@ -87,7 +87,6 @@
                         <div class="form-group tracking-group">
                             <label>快递单号</label>
                             <div class="input-with-icon">
-                                <!-- === [核心修改] 增加 maxlength 属性 === -->
                                 <input type="text" v-model="sample.trackingNumber" placeholder="可手动输入或扫码" maxlength="20">
                                 <img src="Pic/scan.png" class="scan-icon" @click="scanBarcodeForRow(index)" v-if="isMobile" alt="扫码">
                             </div>
@@ -355,16 +354,18 @@
                                 this.isLoading = false;
                             });
                     },
+                    // === [核心修改] 增加了对 admin 角色的判断 ===
                     determineInitialView(options = {}) {
                         const isAfterSubmit = options.isAfterSubmit || false;
-                        const isFrontDesk = this.userRole === 'front_desk';
+                        // 管理员也拥有前台权限
+                        const hasFrontDeskAccess = this.userRole === 'front_desk' || this.userRole === 'admin';
 
                         if (this.myTasks.length > 0) {
                             this.currentView = 'recipient_task_list';
                         } else if (isAfterSubmit) {
                             this.currentView = 'all_done_page';
                             this.startCountdownToClose();
-                        } else if (isFrontDesk) {
+                        } else if (hasFrontDeskAccess) {
                             this.currentView = 'front_desk_batch';
                         } else {
                             this.currentView = 'all_done_page';
@@ -456,7 +457,6 @@
                             this.isSubmitting = false;
                         });
                     },
-                    // === [核心修改] 增加扫码后长度校验和截断 ===
                     scanBarcodeForRow(index) {
                         dd.biz.util.scan({
                             type: 'barCode',
@@ -496,7 +496,11 @@
                         fetch('/api/samples/update', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ taskId: this.currentTaskId, detailForm: this.detailForm })
+                            body: JSON.stringify({
+                                taskId: this.currentTaskId,
+                                detailForm: this.detailForm,
+                                userId: this.userId
+                            })
                         })
                         .then(res => res.json())
                         .then(data => {
