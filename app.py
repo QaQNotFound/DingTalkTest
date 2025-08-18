@@ -187,18 +187,32 @@ def admin_get_all_samples():
     return jsonify(samples)
 
 
-# === [核心修改] 导出接口现在会正确处理筛选参数 ===
+# === [核心修改] 导出接口现在支持自定义字段和中文表头 ===
 @app.route('/api/admin/export_excel', methods=['GET'])
 def admin_export_excel():
     if session.get('role') != 'admin': return "无权访问", 403
 
-    # 从URL参数中获取筛选条件
+    # 1. 定义中英文对照表
+    COLUMN_MAP = {
+        'id': 'ID', 'status': '流程状态', 'sample_name': '样品名称', 'payment_type': '样品类型',
+        'tracking_number': '样品快递单号', 'unit_price': '样品单价', 'quantity': '样品数量',
+        'inventory_status': '在库状态', 'status_detail': '具体去向', 'specification': '样品规格',
+        'purpose': '样品用途', 'handler_name': '经办人', 'custodian_name': '保管人',
+        'user_name': '使用人', 'remarks': '备注说明', 'recipient_name': '接收人',
+        'created_at': '登记时间', 'updated_at': '更新时间', 'factory_contact_person': '工厂联系人',
+        'factory_contact_method': '联系方式'
+    }
+
+    # 2. 从URL参数中获取筛选和字段选择条件
     search_query = request.args.get('searchQuery', None)
     status_filter = request.args.get('status', None)
     payment_type_filter = request.args.get('payment_type', None)
+    selected_fields_str = request.args.get('fields', None)
+
+    selected_fields = selected_fields_str.split(',') if selected_fields_str else []
 
     try:
-        # 将筛选条件传递给数据库函数
+        # 3. 按条件从数据库获取数据
         samples_data = database.get_all_samples(
             search_query=search_query,
             status_filter=status_filter,
@@ -210,11 +224,24 @@ def admin_export_excel():
 
         df = pd.DataFrame(samples_data)
 
-        df['created_at'] = pd.to_datetime(df['created_at'], unit='s').dt.tz_localize('UTC').dt.tz_convert(
-            'Asia/Shanghai').dt.strftime('%Y-%m-%d %H:%M:%S')
-        df['updated_at'] = pd.to_datetime(df['updated_at'], unit='s', errors='coerce').dt.tz_localize(
-            'UTC').dt.tz_convert('Asia/Shanghai').dt.strftime('%Y-%m-%d %H:%M:%S')
+        # 4. 如果用户选择了特定字段，则只保留这些字段
+        if selected_fields:
+            # 确保所选字段存在于DataFrame中，防止出错
+            valid_fields = [field for field in selected_fields if field in df.columns]
+            df = df[valid_fields]
 
+        # 5. 将列名翻译成中文
+        df.rename(columns=COLUMN_MAP, inplace=True)
+
+        # 6. 数据格式化处理
+        if '登记时间' in df.columns:
+            df['登记时间'] = pd.to_datetime(df['登记时间'], unit='s').dt.tz_localize('UTC').dt.tz_convert(
+                'Asia/Shanghai').dt.strftime('%Y-%m-%d %H:%M:%S')
+        if '更新时间' in df.columns:
+            df['更新时间'] = pd.to_datetime(df['更新时间'], unit='s', errors='coerce').dt.tz_localize('UTC').dt.tz_convert(
+                'Asia/Shanghai').dt.strftime('%Y-%m-%d %H:%M:%S')
+
+        # 7. 生成Excel文件
         output = BytesIO()
         writer = pd.ExcelWriter(output, engine='xlsxwriter')
         df.to_excel(writer, index=False, sheet_name='样品数据')

@@ -50,6 +50,8 @@
         .detail-grid dd { margin: 0; white-space: pre-wrap; word-break: break-all; }
         .detail-images { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 5px; }
         .detail-thumbnail { width: 80px; height: 80px; object-fit: cover; border-radius: 4px; border: 1px solid #ddd; cursor: pointer; }
+        .export-fields-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .export-fields-grid label { display: flex; align-items: center; gap: 5px; }
     </style>
 </head>
 <body>
@@ -103,10 +105,12 @@
                             <input type="text" v-model="searchQuery" placeholder="搜索样品名/单号/接收人...">
                             <select v-model="filters.status"><option value="">所有流程状态</option><option value="pending_info">待处理</option><option value="completed">已完成</option></select>
                             <select v-model="filters.payment_type"><option value="">所有样品类型</option><option value="prepaid">寄付件</option><option value="cod">到付件</option><option value="purchase">采购件</option></select>
-                            <!-- === [核心修改] 新增月份筛选器 === -->
                             <select v-model="filters.month"><option value="">所有月份</option><option v-for="month in availableMonths" :key="month" :value="month">{{ month }}</option></select>
                         </div>
-                        <a :href="exportUrl" class="btn btn-primary" target="_blank">导出为Excel</a>
+                        <div>
+                            <button class="btn btn-secondary" @click="isExportModalVisible = true">选择导出字段</button>
+                            <a :href="exportUrl" class="btn btn-primary" target="_blank">导出为Excel</a>
+                        </div>
                     </div>
                     <div style="overflow-x: auto;">
                         <table>
@@ -128,7 +132,6 @@
                                     <th>保管人</th>
                                     <th>使用人</th>
                                     <th>备注说明</th>
-                                    <!-- === [核心修改] 新增更新时间列 === -->
                                     <th>更新时间</th>
                                     <th>操作</th>
                                 </tr>
@@ -151,7 +154,6 @@
                                     <td>{{ sample.custodian_name }}</td>
                                     <td>{{ sample.user_name }}</td>
                                     <td>{{ sample.remarks }}</td>
-                                    <!-- === [核心修改] 显示更新时间 === -->
                                     <td>{{ formatTimestamp(sample.updated_at) }}</td>
                                     <td><button class="btn btn-secondary" @click="showDetails(sample)">查看详情</button></td>
                                 </tr>
@@ -169,7 +171,56 @@
 
         <!-- 详情弹窗 -->
         <div v-if="isModalVisible" class="modal-overlay" @click.self="closeModal">
-            <!-- ... 弹窗内容不变 ... -->
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>样品详情 (ID: {{ selectedSample.id }})</h2>
+                    <button @click="closeModal" class="modal-close-btn">&times;</button>
+                </div>
+                <dl class="detail-grid">
+                    <dt>样品名称</dt><dd>{{ selectedSample.sample_name }}</dd>
+                    <dt>快递单号</dt><dd>{{ selectedSample.tracking_number }}</dd>
+                    <dt>接收人</dt><dd>{{ selectedSample.recipient_name }}</dd>
+                    <dt>样品类型</dt><dd>{{ formatPaymentType(selectedSample.payment_type) }}</dd>
+                    <dt>单价/数量</dt><dd>{{ selectedSample.unit_price }} / {{ selectedSample.quantity }}</dd>
+                    <dt>在库状态</dt><dd>{{ formatInventoryStatus(selectedSample.inventory_status) }}</dd>
+                    <dt>具体去向</dt><dd>{{ selectedSample.status_detail }}</dd>
+                    <dt>工厂联系人</dt><dd>{{ selectedSample.factory_contact_person }}</dd>
+                    <dt>联系方式</dt><dd>{{ selectedSample.factory_contact_method }}</dd>
+                    <dt>经办人</dt><dd>{{ selectedSample.handler_name }}</dd>
+                    <dt>保管人</dt><dd>{{ selectedSample.custodian_name }}</dd>
+                    <dt>使用人</dt><dd>{{ selectedSample.user_name }}</dd>
+                    <dt>样品规格</dt><dd>{{ selectedSample.specification }}</dd>
+                    <dt>样品用途</dt><dd>{{ selectedSample.purpose }}</dd>
+                    <dt>备注</dt><dd>{{ selectedSample.remarks }}</dd>
+                    <dt>样品图片</dt>
+                    <dd>
+                        <div class="detail-images">
+                            <img v-for="img in selectedSample.sample_image" :src="img" class="detail-thumbnail" @click="previewImage(selectedSample.sample_image, img)">
+                        </div>
+                    </dd>
+                    <dt>发票/截图</dt>
+                    <dd>
+                        <div class="detail-images">
+                            <img v-for="img in selectedSample.invoice_image" :src="img" class="detail-thumbnail" @click="previewImage(selectedSample.invoice_image, img)">
+                        </div>
+                    </dd>
+                </dl>
+            </div>
+        </div>
+
+        <!-- 导出字段选择弹窗 -->
+        <div v-if="isExportModalVisible" class="modal-overlay" @click.self="isExportModalVisible = false">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>选择要导出的字段</h2>
+                    <button @click="isExportModalVisible = false" class="modal-close-btn">&times;</button>
+                </div>
+                <div class="export-fields-grid">
+                    <label v-for="(label, key) in availableExportFields" :key="key">
+                        <input type="checkbox" :value="key" v-model="selectedExportFields"> {{ label }}
+                    </label>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -185,17 +236,27 @@
                     users: [],
                     samples: [],
                     searchQuery: '',
-                    filters: { status: '', payment_type: '', month: '' }, // 新增 month 筛选
+                    filters: { status: '', payment_type: '', month: '' },
                     sortKey: 'id',
                     sortOrder: 'desc',
                     currentPage: 1,
                     itemsPerPage: 10,
                     isModalVisible: false,
-                    selectedSample: null
+                    selectedSample: null,
+                    isExportModalVisible: false,
+                    availableExportFields: {
+                        'id': 'ID', 'status': '流程状态', 'sample_name': '样品名称', 'payment_type': '样品类型',
+                        'tracking_number': '样品快递单号', 'unit_price': '样品单价', 'quantity': '样品数量',
+                        'inventory_status': '在库状态', 'status_detail': '具体去向', 'specification': '样品规格',
+                        'purpose': '样品用途', 'handler_name': '经办人', 'custodian_name': '保管人',
+                        'user_name': '使用人', 'remarks': '备注说明', 'recipient_name': '接收人',
+                        'created_at': '登记时间', 'updated_at': '更新时间', 'factory_contact_person': '工厂联系人',
+                        'factory_contact_method': '联系方式'
+                    },
+                    selectedExportFields: []
                 }
             },
             computed: {
-                // === [核心修改] 新增动态计算可用月份的计算属性 ===
                 availableMonths() {
                     const months = new Set();
                     this.samples.forEach(s => {
@@ -210,7 +271,6 @@
                 },
                 filteredAndSortedSamples() {
                     let result = this.samples;
-                    // ... 搜索和状态筛选逻辑不变 ...
                     if (this.searchQuery) {
                         const query = this.searchQuery.toLowerCase();
                         result = result.filter(s =>
@@ -225,8 +285,6 @@
                     if (this.filters.payment_type) {
                         result = result.filter(s => s.payment_type === this.filters.payment_type);
                     }
-
-                    // === [核心修改] 增加月份筛选逻辑 ===
                     if (this.filters.month) {
                         result = result.filter(s => {
                             if (!s.created_at) return false;
@@ -236,8 +294,6 @@
                             return `${year}-${month}` === this.filters.month;
                         });
                     }
-
-                    // ... 排序逻辑不变 ...
                     result.sort((a, b) => {
                         let modifier = this.sortOrder === 'asc' ? 1 : -1;
                         if (a[this.sortKey] < b[this.sortKey]) return -1 * modifier;
@@ -265,11 +321,14 @@
                     if (this.filters.payment_type) {
                         params.append('payment_type', this.filters.payment_type);
                     }
-                    // 月份筛选暂不加入导出，因为后端尚未支持
+                    if (this.selectedExportFields.length > 0) {
+                        params.append('fields', this.selectedExportFields.join(','));
+                    }
                     return `/api/admin/export_excel?${params.toString()}`;
                 }
             },
             mounted() {
+                this.selectedExportFields = Object.keys(this.availableExportFields);
                 this.initialize();
             },
             methods: {
