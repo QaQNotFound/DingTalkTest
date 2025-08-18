@@ -81,6 +81,7 @@ def check_permission():
     return jsonify({"role": role})
 
 
+# === [核心修改] 增加了对前端数据的校验 ===
 @app.route('/api/samples/batch_initiate', methods=['POST'])
 def batch_initiate_samples():
     data = request.json
@@ -88,15 +89,28 @@ def batch_initiate_samples():
     initiator_userid = data.get('initiatorUserId')
     initiator_username = data.get('initiatorUserName', '未知')
 
-    if not sample_list or not initiator_userid:
-        return jsonify({"error": "Missing sampleList or initiatorUserId"}), 400
+    # 1. 基础校验
+    if not sample_list or not isinstance(sample_list, list) or len(sample_list) == 0:
+        return jsonify({"error": "提交失败", "message": "样品列表不能为空"}), 400
+    if not initiator_userid:
+        return jsonify({"error": "提交失败", "message": "无法获取发起人信息"}), 400
 
+    # 2. 逐条校验
+    for index, sample in enumerate(sample_list):
+        if not sample.get('recipient') or not sample.get('recipientUserId'):
+            return jsonify({"error": "提交失败", "message": f"第 {index + 1} 行：必须选择样品接收人"}), 400
+        if sample.get('paymentType') not in ['prepaid', 'cod']:
+            return jsonify({"error": "提交失败", "message": f"第 {index + 1} 行：付款方式不合法"}), 400
+        if sample.get('paymentType') == 'cod' and not isinstance(sample.get('paymentAmount'), (int, float)):
+            return jsonify({"error": "提交失败", "message": f"第 {index + 1} 行：到付金额必须为数字"}), 400
+
+    # 3. 执行数据库操作
     success, message, new_ids = database.batch_add_samples(sample_list, initiator_userid)
     if not success:
-        return jsonify({"error": "Database operation failed", "details": message}), 500
+        return jsonify({"error": "数据库操作失败", "details": message}), 500
 
+    # ... 后续通知逻辑不变 ...
     samples_with_ids = list(zip(sample_list, new_ids))
-
     recipient_groups = {}
     for sample, sample_id in samples_with_ids:
         recipient_name = sample.get('recipient')
@@ -108,7 +122,6 @@ def batch_initiate_samples():
     notification_success_count = 0
     for name, samples_info in recipient_groups.items():
         recipient_userid = samples_info[0]['data'].get('recipientUserId')
-
         if recipient_userid:
             sample_count = len(samples_info)
             title = f"您有 {sample_count} 个新样品待处理"
@@ -120,43 +133,18 @@ def batch_initiate_samples():
                 f"> 请及时在样品管理应用中，补充这些样品的详细信息。"
             )
             button_title = "立即处理"
-
             button_url = f"{config.BASE_URL}?view=recipient"
-
             response_data = dingtalk_service.send_work_notification(
                 recipient_userid, title, markdown_text, button_title, button_url
             )
-
-            print("--------------------------------------------------")
             if response_data and response_data.get("errcode") == 0:
                 notification_success_count += 1
-                official_task_id = response_data.get("task_id")
-                print(f"成功向用户 '{name}' (UserID: {recipient_userid}) 发送通知。")
-                print(f"钉钉接口返回的 Task ID 是: {official_task_id}")
-            else:
-                print(f"未能向用户 '{name}' (UserID: {recipient_userid}) 发送通知。钉钉返回: {response_data}")
-            print("--------------------------------------------------")
 
     final_message = f"{message} 已成功通知 {notification_success_count} 位接收人。"
     return jsonify({"success": True, "message": final_message})
 
 
-# === [新增] 主动创建新样品的API接口 ===
-@app.route('/api/samples/create_new', methods=['POST'])
-def create_new_sample_task():
-    data = request.json
-    user_id = data.get('userId')
-    user_name = data.get('userName')
-    if not all([user_id, user_name]):
-        return jsonify({"success": False, "error": "缺少用户信息"}), 400
-
-    success, new_id_or_error = database.create_new_sample(user_id, user_name)
-    if success:
-        return jsonify({"success": True, "new_task_id": new_id_or_error})
-    else:
-        return jsonify({"success": False, "error": new_id_or_error}), 500
-
-
+# === [核心修改] 增加了对详情表单数据的校验 ===
 @app.route('/api/samples/update', methods=['POST'])
 def update_sample():
     data = request.json
@@ -165,12 +153,32 @@ def update_sample():
     user_id = data.get('userId')
 
     if not all([task_id, details, user_id]):
-        return jsonify({"error": "缺少 taskId, detailForm 或 userId"}), 400
+        return jsonify({"error": "提交失败", "details": "请求参数不完整"}), 400
 
+    # 校验必填项
+    required_fields = {
+        'sampleName': '样品名称', 'handlerName': '经办人',
+        'custodianName': '保管人', 'userName': '使用人'
+    }
+    for field, name in required_fields.items():
+        if not details.get(field):
+            return jsonify({"error": "提交失败", "details": f"请填写“{name}”"}), 400
+
+    # 校验数字项
+    numeric_fields = ['unitPrice', 'quantity']
+    for field in numeric_fields:
+        value = details.get(field)
+        if value is not None and not isinstance(value, (int, float)):
+            return jsonify({"error": "提交失败", "details": "单价和数量必须为数字"}), 400
+
+    # 动态校验“具体去向说明”
+    if details.get('status') != 'in_company' and not details.get('statusDetail'):
+        return jsonify({"error": "提交失败", "details": "当样品不在公司时，必须填写“具体去向说明”"}), 400
+
+    # ... 图片删除逻辑不变 ...
     old_sample_data = database.get_sample_detail_by_id(task_id, user_id)
     if not old_sample_data:
         return jsonify({"error": "任务不存在或无权操作"}), 404
-
     old_sample_images = set(old_sample_data.get('sample_image', []))
     old_invoice_images = set(old_sample_data.get('invoice_image', []))
     new_sample_images = set(details.get('sample_image', []))
@@ -178,19 +186,16 @@ def update_sample():
     sample_images_to_delete = old_sample_images - new_sample_images
     invoice_images_to_delete = old_invoice_images - new_invoice_images
     all_images_to_delete = sample_images_to_delete.union(invoice_images_to_delete)
-
     for image_path in all_images_to_delete:
         try:
             filename = os.path.basename(image_path)
             full_path = os.path.join(UPLOAD_FOLDER, filename)
             if os.path.exists(full_path):
                 os.remove(full_path)
-                print(f"成功删除文件: {full_path}")
-            else:
-                print(f"文件不存在，无需删除: {full_path}")
         except Exception as e:
             print(f"删除文件 {image_path} 时出错: {e}")
 
+    # 更新数据库
     success, message = database.update_sample_details(task_id, details)
     if success:
         return jsonify({"success": True, "message": message})
@@ -198,6 +203,7 @@ def update_sample():
         return jsonify({"error": "数据库更新失败", "details": message}), 500
 
 
+# ... 其他API接口保持不变 ...
 @app.route('/api/samples/mytasks', methods=['GET'])
 def get_my_tasks():
     user_id = request.args.get('userId')
@@ -238,6 +244,21 @@ def upload_direct():
         url_path = f"uploads/{filename}"
         return jsonify({"success": True, "message": "上传成功", "imageUrl": url_path})
     return jsonify({"success": False, "error": "未知错误"}), 500
+
+
+@app.route('/api/samples/create_new', methods=['POST'])
+def create_new_sample_task():
+    data = request.json
+    user_id = data.get('userId')
+    user_name = data.get('userName')
+    if not all([user_id, user_name]):
+        return jsonify({"success": False, "error": "缺少用户信息"}), 400
+
+    success, new_id_or_error = database.create_new_sample(user_id, user_name)
+    if success:
+        return jsonify({"success": True, "new_task_id": new_id_or_error})
+    else:
+        return jsonify({"success": False, "error": new_id_or_error}), 500
 
 
 if __name__ == '__main__':
