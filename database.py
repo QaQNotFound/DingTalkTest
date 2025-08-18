@@ -105,14 +105,12 @@ def get_user_role(user_id):
         return role
 
 
-# === [核心修改] 增加了 payment_type 的默认值 ===
 def create_new_sample(user_id, user_name):
     """由接收人主动创建一条样品记录"""
     try:
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
         current_time = int(time.time())
-        # 增加 payment_type 字段并提供默认值 'prepaid'
         cursor.execute('''
             INSERT INTO samples (recipient_name, recipient_userid, status, initiator_userid, created_at, payment_type)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -180,7 +178,9 @@ def batch_add_samples(sample_list, initiator_userid):
         return False, str(e), []
 
 
+# === [核心修改] 更新语句中增加了 payment_type 字段的保存 ===
 def update_sample_details(task_id, details):
+    """根据任务ID，更新样品的详细信息"""
     try:
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
@@ -194,6 +194,7 @@ def update_sample_details(task_id, details):
                 user_name = ?, user_userid = ?, remarks = ?,
                 sample_image = ?, invoice_image = ?,
                 factory_contact_person = ?, factory_contact_method = ?,
+                payment_type = ?,
                 status = ?, updated_at = ?
             WHERE id = ?
         ''', (
@@ -204,6 +205,7 @@ def update_sample_details(task_id, details):
             details.get('userName'), details.get('userUserId'), details.get('remarks'),
             sample_images_json, invoice_images_json,
             details.get('factoryContactPerson'), details.get('factoryContactMethod'),
+            details.get('paymentType'),  # 新增：保存付款方式
             'completed',
             int(time.time()),
             task_id

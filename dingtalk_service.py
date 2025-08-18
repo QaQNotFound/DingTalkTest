@@ -35,19 +35,20 @@ def get_access_token():
         print(f"获取 H5 access_token 网络请求失败: {e}")
         return None
 
-# === [新增] 获取管理后台免登的 access_token ===
+# === [核心修改] 简化并修正 get_sso_token 函数 ===
 def get_sso_token():
     """获取企业内部应用-管理后台免登的SSO access_token"""
     url = "https://oapi.dingtalk.com/sso/gettoken"
     params = {
         "corpid": config.CORP_ID,
-        "corpsecret": config.CLIENT_SECRET # 注意：这里使用的是H5应用的Secret
+        "corpsecret": config.SSO_SECRET # 严格使用 SSOSecret
     }
     try:
         response = requests.get(url, params=params)
         response.raise_for_status()
         data = response.json()
         if data.get("errcode") == 0:
+            print("成功获取 SSO Token。")
             return data.get("access_token")
         else:
             print(f"获取 SSO access_token 失败: {data}")
@@ -56,7 +57,6 @@ def get_sso_token():
         print(f"获取 SSO access_token 网络请求失败: {e}")
         return None
 
-# === [新增] 通过免登码获取用户信息 ===
 def get_sso_user_info(sso_token, code):
     """使用SSO Token和免登码获取用户信息"""
     url = f"https://oapi.dingtalk.com/sso/getuserinfo?access_token={sso_token}&code={code}"
@@ -65,7 +65,6 @@ def get_sso_user_info(sso_token, code):
         response.raise_for_status()
         data = response.json()
         if data.get("errcode") == 0:
-            # 返回包含 userid, name 等信息的字典
             return data
         else:
             print(f"通过 SSO code 获取用户信息失败: {data}")
@@ -76,7 +75,6 @@ def get_sso_user_info(sso_token, code):
 
 
 # ... 以下是H5微应用所需的其他函数，保持不变 ...
-
 def get_jsapi_ticket(access_token):
     if "jsapi_ticket" in cache and cache.get("jsapi_ticket_expires_at", 0) > time.time():
         return cache["jsapi_ticket"]
@@ -97,11 +95,9 @@ def get_jsapi_ticket(access_token):
     except requests.exceptions.RequestException:
         return None
 
-
 def generate_signature(ticket, nonce_str, timestamp, url):
     s = f"jsapi_ticket={ticket}&noncestr={nonce_str}&timestamp={timestamp}&url={url}"
     return hashlib.sha1(s.encode('utf-8')).hexdigest()
-
 
 def get_user_info_by_code(auth_code):
     access_token = get_access_token()

@@ -58,13 +58,7 @@
         .all-done-page p { color: #888; }
         .loading-text { text-align: center; padding: 40px 0; color: #888; }
         .proactive-action-bar { margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #eee; text-align: center; }
-        .proactive-action-bar .btn {
-            width: 100%;
-            font-size: 16px;
-            background-color: #007aff; /* 改为蓝色 */
-            color: white;
-            border: none; /* 确保没有边框 */
-        }
+        .proactive-action-bar .btn { width: 100%; font-size: 16px; background-color: #007aff; color: white; border: none; }
         .proactive-action-bar .btn:disabled { background-color: #c7c7cc; cursor: not-allowed; }
         @media (max-width: 768px) {
             .form-grid { grid-template-columns: 1fr; }
@@ -101,10 +95,11 @@
                             </div>
                         </div>
                         <div class="form-group payment-group">
-                            <label>付款方式</label>
+                            <label>样品类型</label>
                             <select v-model="sample.paymentType">
-                                <option value="prepaid">寄付</option>
-                                <option value="cod">到付</option>
+                                <option value="prepaid">寄付件</option>
+                                <option value="cod">到付件</option>
+                                <option value="purchase">采购件</option>
                             </select>
                         </div>
                         <div class="form-group amount-group" v-if="sample.paymentType === 'prepaid'">
@@ -183,6 +178,16 @@
                         <label for="totalAmount">样品总金额 (元)</label>
                         <input type="text" id="totalAmount" :value="totalAmount" placeholder="总金额支持自动计算">
                     </div>
+
+                    <div class="form-group">
+                        <label for="paymentType">样品类型</label>
+                        <select id="paymentType" v-model="detailForm.paymentType">
+                            <option value="prepaid">寄付件</option>
+                            <option value="cod">到付件</option>
+                            <option value="purchase">采购件</option>
+                        </select>
+                    </div>
+
                      <div class="form-group">
                         <label for="status">在库状态</label>
                         <select id="status" v-model="detailForm.status">
@@ -280,7 +285,8 @@
                             sample_image: [],
                             invoice_image: [],
                             factoryContactPerson: '',
-                            factoryContactMethod: ''
+                            factoryContactMethod: '',
+                            paymentType: 'prepaid'
                         },
                         countdown: 3,
                         isMobile: false,
@@ -382,7 +388,6 @@
                                 this.isLoading = false;
                             });
                     },
-                    // === [核心修改] 调整了普通用户无待办时的默认视图 ===
                     determineInitialView(options = {}) {
                         const isAfterSubmit = options.isAfterSubmit || false;
                         const hasFrontDeskAccess = this.userRole === 'front_desk' || this.userRole === 'admin';
@@ -395,7 +400,6 @@
                         } else if (hasFrontDeskAccess) {
                             this.currentView = 'front_desk_batch';
                         } else {
-                            // 普通用户没有待办时，也显示待办页（可以看到主动登记按钮）
                             this.currentView = 'recipient_task_list';
                         }
                     },
@@ -443,6 +447,7 @@
                             this.detailForm.invoice_image = detail.invoice_image || [];
                             this.detailForm.factoryContactPerson = detail.factory_contact_person || '';
                             this.detailForm.factoryContactMethod = detail.factory_contact_method || '';
+                            this.detailForm.paymentType = detail.payment_type || 'prepaid';
 
                             this.currentTaskId = task.id;
                             this.currentView = 'recipient_detail';

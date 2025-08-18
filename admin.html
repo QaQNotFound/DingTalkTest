@@ -169,11 +169,9 @@
                     });
                 },
                 logout() {
-                    fetch('/api/admin/logout').then(() => {
-                        alert('您已退出登录，请重新从钉钉后台进入。');
-                        this.user.isLoggedIn = false;
-                        this.statusMessage = '您已退出，请重新从钉钉后台进入。';
-                    });
+                    // 对于SSO免登，真正的退出需要去钉钉操作，这里只刷新页面重新验证
+                    alert('如需切换账号，请退出钉钉后台后重新进入。');
+                    window.location.reload();
                 },
                 formatTimestamp(ts) {
                     if (!ts) return '';

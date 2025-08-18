@@ -1,5 +1,5 @@
 from flask import Flask, request, jsonify, send_from_directory, make_response, session, redirect
-from flask_session import Session
+from flask_session import Session  # 导入Session
 from flask_cors import CORS
 import os
 import uuid
@@ -12,11 +12,12 @@ import pandas as pd
 from io import BytesIO
 
 app = Flask(__name__)
-CORS(app, supports_credentials=True)
+CORS(app, supports_credentials=True)  # 允许跨域携带cookie
 
+# === [新增] Session 配置 ===
 app.config["SECRET_KEY"] = os.urandom(24)
 app.config["SESSION_TYPE"] = "filesystem"
-UPLOAD_FOLDER = 'uploads'
+UPLOAD_FOLDER = 'uploads'  # 确保 UPLOAD_FOLDER 在 Session(app) 之前定义
 Session(app)
 
 if not os.path.exists(UPLOAD_FOLDER):
@@ -44,6 +45,7 @@ def serve_upload(filename):
     return send_from_directory(UPLOAD_FOLDER, filename)
 
 
+# --- H5微应用相关API (保持不变) ---
 @app.route('/api/get_jsapi_config', methods=['POST'])
 def get_jsapi_config():
     current_url = request.json.get('url')
@@ -81,7 +83,119 @@ def check_permission():
     return jsonify({"role": role})
 
 
-# === [核心修改] 增加了对前端数据的校验 ===
+# --- 管理员后台相关API ---
+
+# === [新增] 管理员后台免登接口 ===
+@app.route('/api/admin/login', methods=['POST'])
+def admin_sso_login():
+    code = request.json.get('code')
+    if not code:
+        return jsonify({"success": False, "error": "缺少免登授权码"}), 400
+
+    # 1. 获取SSO Token
+    sso_token = dingtalk_service.get_sso_token()
+    if not sso_token:
+        return jsonify({"success": False, "error": "获取SSO Token失败"}), 500
+
+    # 2. 获取用户信息
+    user_info = dingtalk_service.get_sso_user_info(sso_token, code)
+    if not user_info or 'userid' not in user_info:
+        return jsonify({"success": False, "error": "获取用户信息失败"}), 500
+
+    user_id = user_info['userid']
+    user_name = user_info.get('name', '未知用户')
+
+    # 3. 检查角色权限
+    role = database.get_user_role(user_id)
+    if role != 'admin':
+        return jsonify({"success": False, "error": f"用户 {user_name} 权限不足"}), 403
+
+    # 4. 登录成功，写入session
+    session['user_id'] = user_id
+    session['user_name'] = user_name
+    session['role'] = role
+
+    return jsonify({
+        "success": True,
+        "userId": user_id,
+        "userName": user_name
+    })
+
+
+# === [新增] 获取当前登录管理员信息 ===
+@app.route('/api/admin/me')
+def get_current_admin():
+    if 'user_id' in session and session.get('role') == 'admin':
+        return jsonify({
+            "isLoggedIn": True,
+            "userId": session['user_id'],
+            "userName": session['user_name']
+        })
+    else:
+        return jsonify({"isLoggedIn": False})
+
+
+# === [新增] 退出登录 ===
+@app.route('/api/admin/logout')
+def admin_logout():
+    session.clear()
+    return jsonify({"success": True})
+
+
+# === [修改] 所有管理员API都通过 session 验证权限 ===
+@app.route('/api/admin/users', methods=['GET'])
+def admin_get_users():
+    if session.get('role') != 'admin': return jsonify({"error": "无权访问"}), 403
+    users = database.get_all_users()
+    return jsonify(users)
+
+
+@app.route('/api/admin/set_role', methods=['POST'])
+def admin_set_role():
+    if session.get('role') != 'admin': return jsonify({"error": "无权访问"}), 403
+    data = request.json
+    target_user_id = data.get('targetUserId')
+    new_role = data.get('newRole')
+    success, message = database.set_user_role(target_user_id, new_role)
+    if success:
+        return jsonify({"success": True, "message": message})
+    else:
+        return jsonify({"success": False, "error": message}), 500
+
+
+@app.route('/api/admin/all_samples', methods=['GET'])
+def admin_get_all_samples():
+    if session.get('role') != 'admin': return jsonify({"error": "无权访问"}), 403
+    samples = database.get_all_samples()
+    return jsonify(samples)
+
+
+@app.route('/api/admin/export_excel', methods=['GET'])
+def admin_export_excel():
+    if session.get('role') != 'admin': return "无权访问", 403
+    try:
+        samples_data = database.get_all_samples()
+        if not samples_data: return "没有数据可以导出", 404
+        df = pd.DataFrame(samples_data)
+        df['created_at'] = pd.to_datetime(df['created_at'], unit='s').dt.tz_localize('UTC').dt.tz_convert(
+            'Asia/Shanghai').dt.strftime('%Y-%m-%d %H:%M:%S')
+        df['updated_at'] = pd.to_datetime(df['updated_at'], unit='s', errors='coerce').dt.tz_localize(
+            'UTC').dt.tz_convert('Asia/Shanghai').dt.strftime('%Y-%m-%d %H:%M:%S')
+        output = BytesIO()
+        writer = pd.ExcelWriter(output, engine='xlsxwriter')
+        df.to_excel(writer, index=False, sheet_name='样品数据')
+        writer.close()
+        output.seek(0)
+        response = make_response(output.getvalue())
+        response.headers[
+            "Content-Disposition"] = f"attachment; filename=samples_export_{datetime.now().strftime('%Y%m%d%H%M%S')}.xlsx"
+        response.headers["Content-type"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        return response
+    except Exception as e:
+        print(f"导出Excel失败: {e}")
+        return "服务器导出错误", 500
+
+# 下面为基本用户的功能
 @app.route('/api/samples/batch_initiate', methods=['POST'])
 def batch_initiate_samples():
     data = request.json
@@ -89,28 +203,15 @@ def batch_initiate_samples():
     initiator_userid = data.get('initiatorUserId')
     initiator_username = data.get('initiatorUserName', '未知')
 
-    # 1. 基础校验
-    if not sample_list or not isinstance(sample_list, list) or len(sample_list) == 0:
-        return jsonify({"error": "提交失败", "message": "样品列表不能为空"}), 400
-    if not initiator_userid:
-        return jsonify({"error": "提交失败", "message": "无法获取发起人信息"}), 400
+    if not sample_list or not initiator_userid:
+        return jsonify({"error": "Missing sampleList or initiatorUserId"}), 400
 
-    # 2. 逐条校验
-    for index, sample in enumerate(sample_list):
-        if not sample.get('recipient') or not sample.get('recipientUserId'):
-            return jsonify({"error": "提交失败", "message": f"第 {index + 1} 行：必须选择样品接收人"}), 400
-        if sample.get('paymentType') not in ['prepaid', 'cod']:
-            return jsonify({"error": "提交失败", "message": f"第 {index + 1} 行：付款方式不合法"}), 400
-        if sample.get('paymentType') == 'cod' and not isinstance(sample.get('paymentAmount'), (int, float)):
-            return jsonify({"error": "提交失败", "message": f"第 {index + 1} 行：到付金额必须为数字"}), 400
-
-    # 3. 执行数据库操作
     success, message, new_ids = database.batch_add_samples(sample_list, initiator_userid)
     if not success:
-        return jsonify({"error": "数据库操作失败", "details": message}), 500
+        return jsonify({"error": "Database operation failed", "details": message}), 500
 
-    # ... 后续通知逻辑不变 ...
     samples_with_ids = list(zip(sample_list, new_ids))
+
     recipient_groups = {}
     for sample, sample_id in samples_with_ids:
         recipient_name = sample.get('recipient')
@@ -122,6 +223,7 @@ def batch_initiate_samples():
     notification_success_count = 0
     for name, samples_info in recipient_groups.items():
         recipient_userid = samples_info[0]['data'].get('recipientUserId')
+
         if recipient_userid:
             sample_count = len(samples_info)
             title = f"您有 {sample_count} 个新样品待处理"
@@ -133,77 +235,77 @@ def batch_initiate_samples():
                 f"> 请及时在样品管理应用中，补充这些样品的详细信息。"
             )
             button_title = "立即处理"
+
             button_url = f"{config.BASE_URL}?view=recipient"
+
             response_data = dingtalk_service.send_work_notification(
                 recipient_userid, title, markdown_text, button_title, button_url
             )
+
+            print("--------------------------------------------------")
             if response_data and response_data.get("errcode") == 0:
                 notification_success_count += 1
+                official_task_id = response_data.get("task_id")
+                print(f"成功向用户 '{name}' (UserID: {recipient_userid}) 发送通知。")
+                print(f"钉钉接口返回的 Task ID 是: {official_task_id}")
+            else:
+                print(f"未能向用户 '{name}' (UserID: {recipient_userid}) 发送通知。钉钉返回: {response_data}")
+            print("--------------------------------------------------")
 
     final_message = f"{message} 已成功通知 {notification_success_count} 位接收人。"
     return jsonify({"success": True, "message": final_message})
 
 
-# === [核心修改] 增加了对详情表单数据的校验 ===
+# === [核心逻辑] 增加了物理删除文件的逻辑 ===
 @app.route('/api/samples/update', methods=['POST'])
 def update_sample():
     data = request.json
     task_id = data.get('taskId')
     details = data.get('detailForm')
-    user_id = data.get('userId')
+    user_id = data.get('userId')  # 从前端获取当前用户ID
 
     if not all([task_id, details, user_id]):
-        return jsonify({"error": "提交失败", "details": "请求参数不完整"}), 400
+        return jsonify({"error": "缺少 taskId, detailForm 或 userId"}), 400
 
-    # 校验必填项
-    required_fields = {
-        'sampleName': '样品名称', 'handlerName': '经办人',
-        'custodianName': '保管人', 'userName': '使用人'
-    }
-    for field, name in required_fields.items():
-        if not details.get(field):
-            return jsonify({"error": "提交失败", "details": f"请填写“{name}”"}), 400
-
-    # 校验数字项
-    numeric_fields = ['unitPrice', 'quantity']
-    for field in numeric_fields:
-        value = details.get(field)
-        if value is not None and not isinstance(value, (int, float)):
-            return jsonify({"error": "提交失败", "details": "单价和数量必须为数字"}), 400
-
-    # 动态校验“具体去向说明”
-    if details.get('status') != 'in_company' and not details.get('statusDetail'):
-        return jsonify({"error": "提交失败", "details": "当样品不在公司时，必须填写“具体去向说明”"}), 400
-
-    # ... 图片删除逻辑不变 ...
+    # 1. 获取旧的图片列表以作比较
     old_sample_data = database.get_sample_detail_by_id(task_id, user_id)
     if not old_sample_data:
         return jsonify({"error": "任务不存在或无权操作"}), 404
+
     old_sample_images = set(old_sample_data.get('sample_image', []))
     old_invoice_images = set(old_sample_data.get('invoice_image', []))
+
     new_sample_images = set(details.get('sample_image', []))
     new_invoice_images = set(details.get('invoice_image', []))
+
+    # 2. 找出被删除的图片
     sample_images_to_delete = old_sample_images - new_sample_images
     invoice_images_to_delete = old_invoice_images - new_invoice_images
     all_images_to_delete = sample_images_to_delete.union(invoice_images_to_delete)
+
+    # 3. 从服务器物理删除文件
     for image_path in all_images_to_delete:
         try:
+            # 从 'uploads/xxxx.jpg' 这样的路径中提取文件名
             filename = os.path.basename(image_path)
             full_path = os.path.join(UPLOAD_FOLDER, filename)
             if os.path.exists(full_path):
                 os.remove(full_path)
+                print(f"成功删除文件: {full_path}")
+            else:
+                print(f"文件不存在，无需删除: {full_path}")
         except Exception as e:
             print(f"删除文件 {image_path} 时出错: {e}")
 
-    # 更新数据库
+    # 4. 更新数据库
     success, message = database.update_sample_details(task_id, details)
+
     if success:
         return jsonify({"success": True, "message": message})
     else:
         return jsonify({"error": "数据库更新失败", "details": message}), 500
 
 
-# ... 其他API接口保持不变 ...
 @app.route('/api/samples/mytasks', methods=['GET'])
 def get_my_tasks():
     user_id = request.args.get('userId')
