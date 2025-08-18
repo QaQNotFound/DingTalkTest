@@ -1,8 +1,8 @@
 import sqlite3
 import time
 import json
-import config  # 导入config
-import dingtalk_service  # 导入dingtalk_service
+import config
+import dingtalk_service
 
 DB_NAME = 'samples.db'
 
@@ -12,7 +12,6 @@ def init_db():
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
 
-    # 创建样品表
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS samples (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,7 +45,6 @@ def init_db():
     )
     ''')
 
-    # 创建用户表
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS users (
         user_id TEXT PRIMARY KEY,
@@ -59,7 +57,6 @@ def init_db():
     conn.close()
     print("数据库和所有表已成功初始化或已存在。")
 
-    # 初始化管理员
     initialize_admins()
 
 
@@ -130,14 +127,30 @@ def set_user_role(user_id, role):
         return False, str(e)
 
 
+# === [核心修改] 在返回数据前，解析图片JSON字符串 ===
 def get_all_samples():
     conn = sqlite3.connect(DB_NAME)
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM samples ORDER BY created_at DESC")
-    samples = [dict(row) for row in cursor.fetchall()]
+    samples_raw = cursor.fetchall()
     conn.close()
-    return samples
+
+    samples_processed = []
+    for sample in samples_raw:
+        sample_dict = dict(sample)
+        try:
+            sample_dict['sample_image'] = json.loads(sample_dict['sample_image']) if sample_dict['sample_image'] else []
+        except (json.JSONDecodeError, TypeError):
+            sample_dict['sample_image'] = [sample_dict['sample_image']] if sample_dict['sample_image'] else []
+        try:
+            sample_dict['invoice_image'] = json.loads(sample_dict['invoice_image']) if sample_dict[
+                'invoice_image'] else []
+        except (json.JSONDecodeError, TypeError):
+            sample_dict['invoice_image'] = [sample_dict['invoice_image']] if sample_dict['invoice_image'] else []
+        samples_processed.append(sample_dict)
+
+    return samples_processed
 
 
 def batch_add_samples(sample_list, initiator_userid):
@@ -238,21 +251,3 @@ def get_sample_detail_by_id(task_id, user_id):
         return sample_dict
     except Exception as e:
         return None
-
-
-def create_new_sample(user_id, user_name):
-    try:
-        conn = sqlite3.connect(DB_NAME)
-        cursor = conn.cursor()
-        current_time = int(time.time())
-        cursor.execute('''
-            INSERT INTO samples (recipient_name, recipient_userid, status, initiator_userid, created_at, payment_type)
-            VALUES (?, ?, ?, ?, ?, ?)
-        ''', (user_name, user_id, 'pending_info', user_id, current_time, 'prepaid'))
-        new_id = cursor.lastrowid
-        conn.commit()
-        conn.close()
-        return True, new_id
-    except Exception as e:
-        print(f"主动创建样品失败: {e}")
-        return False, str(e)

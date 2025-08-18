@@ -7,7 +7,7 @@
     <script src="https://cdn.jsdelivr.net/npm/vue@3.2.47/dist/vue.global.prod.js"></script>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px; }
-        #app { max-width: 1200px; margin: 0 auto; background-color: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); min-height: 500px; }
+        #app { max-width: 1400px; margin: 0 auto; background-color: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); min-height: 600px; }
         .header { padding: 20px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
         .header h1 { margin: 0; font-size: 24px; }
         .header p { margin: 5px 0 0; color: #888; }
@@ -16,50 +16,34 @@
         .tab-button.active { color: #007aff; border-bottom: 2px solid #007aff; font-weight: bold; }
         .content { padding: 20px; }
         .message-box { text-align: center; padding: 50px; color: #888; }
-        .message-box .error-details {
-            margin-top: 15px;
-            padding: 10px;
-            background-color: #fcebeb;
-            border: 1px solid #f5c6cb;
-            color: #721c24;
-            border-radius: 4px;
-            font-family: monospace;
-            word-break: break-all;
-        }
-        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; font-size: 14px; word-break: break-all; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; table-layout: auto; }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: left; font-size: 14px; word-break: break-word; white-space: nowrap; }
         th { background-color: #f8f8f8; font-weight: bold; }
+        th.sortable { cursor: pointer; user-select: none; }
+        th.sortable:hover { background-color: #f0f0f0; }
         select { padding: 5px; border-radius: 4px; border: 1px solid #ccc; }
-        .action-bar { display: flex; justify-content: flex-end; margin-bottom: 20px; }
+        .action-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;}
+        .filters { display: flex; gap: 10px; align-items: center; }
+        .filters input, .filters select { padding: 8px; border-radius: 4px; border: 1px solid #ccc; font-size: 14px; }
         .btn { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; text-decoration: none; display: inline-block; }
         .btn-primary { background-color: #007aff; color: white; }
         .btn-secondary { background-color: #f0f0f0; color: #333; }
-        /* === [新增] Toast 提示样式 === */
-        .toast {
-            position: fixed;
-            top: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            padding: 10px 20px;
-            border-radius: 6px;
-            color: #fff;
-            font-size: 14px;
-            z-index: 9999;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-            animation: toast-fade-in 0.3s ease-out;
-        }
-        .toast-success { background-color: #34c759; }
-        .toast-error { background-color: #ff3b30; }
-        @keyframes toast-fade-in {
-            from { opacity: 0; transform: translate(-50%, -20px); }
-            to { opacity: 1; transform: translate(-50%, 0); }
-        }
+        .pagination { margin-top: 20px; display: flex; justify-content: center; align-items: center; gap: 10px; }
+        .pagination button { padding: 5px 10px; }
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+        .modal-content { background-color: white; padding: 30px; border-radius: 8px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 15px; margin-bottom: 20px; }
+        .modal-header h2 { margin: 0; }
+        .modal-close-btn { font-size: 24px; border: none; background: none; cursor: pointer; }
+        .detail-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 10px 20px; }
+        .detail-grid dt { font-weight: bold; color: #555; }
+        .detail-grid dd { margin: 0; white-space: pre-wrap; word-break: break-all; }
+        .detail-images { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 5px; }
+        .detail-thumbnail { width: 80px; height: 80px; object-fit: cover; border-radius: 4px; border: 1px solid #ddd; cursor: pointer; }
     </style>
 </head>
 <body>
     <div id="app">
-        <div v-if="toast.show" class="toast" :class="'toast-' + toast.type">{{ toast.message }}</div>
-
         <div v-if="isLoading" class="message-box">
             <h2>正在登录并验证您的管理员身份...</h2>
             <p>{{ statusMessage }}</p>
@@ -68,10 +52,6 @@
         <div v-else-if="!user.isLoggedIn" class="message-box">
             <h2>登录失败</h2>
             <p>{{ statusMessage }}</p>
-            <div v-if="errorDetails" class="error-details">
-                <strong>详细信息:</strong> {{ errorDetails }}
-            </div>
-            <p>请确认您是已授权的管理员，并已登录钉钉后台。</p>
         </div>
 
         <div v-else>
@@ -105,21 +85,106 @@
                 </div>
                 <div v-if="currentTab === 'data'">
                     <div class="action-bar">
+                        <div class="filters">
+                            <input type="text" v-model="searchQuery" placeholder="搜索样品名/单号/接收人...">
+                            <select v-model="filters.status"><option value="">所有流程状态</option><option value="pending_info">待处理</option><option value="completed">已完成</option></select>
+                            <select v-model="filters.payment_type"><option value="">所有样品类型</option><option value="prepaid">寄付件</option><option value="cod">到付件</option><option value="purchase">采购件</option></select>
+                        </div>
                         <a :href="'/api/admin/export_excel'" class="btn btn-primary" target="_blank">导出为Excel</a>
                     </div>
                     <div style="overflow-x: auto;">
                         <table>
-                            <thead><tr><th>ID</th><th>状态</th><th>接收人</th><th>快递单号</th><th>样品名</th><th>登记时间</th><th>发起人ID</th></tr></thead>
+                            <thead>
+                                <!-- === [核心修改] 更新了表头以匹配您的要求 === -->
+                                <tr>
+                                    <th class="sortable" @click="sortBy('id')">ID</th>
+                                    <th class="sortable" @click="sortBy('status')">流程状态</th>
+                                    <th>样品名称</th>
+                                    <th>样品类型</th>
+                                    <th>样品快递单号</th>
+                                    <th>样品单价</th>
+                                    <th>样品数量</th>
+                                    <th>样品总金额</th>
+                                    <th>在库状态</th>
+                                    <th>具体去向</th>
+                                    <th>样品规格</th>
+                                    <th>样品用途</th>
+                                    <th>经办人</th>
+                                    <th>保管人</th>
+                                    <th>使用人</th>
+                                    <th>备注说明</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
                             <tbody>
-                                <tr v-for="sample in samples" :key="sample.id">
-                                    <td>{{ sample.id }}</td><td>{{ sample.status }}</td><td>{{ sample.recipient_name }}</td>
-                                    <td>{{ sample.tracking_number }}</td><td>{{ sample.sample_name }}</td>
-                                    <td>{{ formatTimestamp(sample.created_at) }}</td><td>{{ sample.initiator_userid }}</td>
+                                <tr v-for="sample in paginatedSamples" :key="sample.id">
+                                    <!-- === [核心修改] 更新了表格数据以匹配新的表头 === -->
+                                    <td>{{ sample.id }}</td>
+                                    <td>{{ sample.status }}</td>
+                                    <td>{{ sample.sample_name }}</td>
+                                    <td>{{ formatPaymentType(sample.payment_type) }}</td>
+                                    <td>{{ sample.tracking_number }}</td>
+                                    <td>{{ sample.unit_price }}</td>
+                                    <td>{{ sample.quantity }}</td>
+                                    <td>{{ calculateTotal(sample.unit_price, sample.quantity) }}</td>
+                                    <td>{{ formatInventoryStatus(sample.inventory_status) }}</td>
+                                    <td>{{ sample.status_detail }}</td>
+                                    <td>{{ sample.specification }}</td>
+                                    <td>{{ sample.purpose }}</td>
+                                    <td>{{ sample.handler_name }}</td>
+                                    <td>{{ sample.custodian_name }}</td>
+                                    <td>{{ sample.user_name }}</td>
+                                    <td>{{ sample.remarks }}</td>
+                                    <td><button class="btn btn-secondary" @click="showDetails(sample)">查看详情</button></td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
+                    <div class="pagination">
+                        <button @click="prevPage" :disabled="currentPage === 1">上一页</button>
+                        <span>第 {{ currentPage }} 页 / 共 {{ totalPages }} 页</span>
+                        <button @click="nextPage" :disabled="currentPage === totalPages">下一页</button>
+                    </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- 详情弹窗 -->
+        <div v-if="isModalVisible" class="modal-overlay" @click.self="closeModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>样品详情 (ID: {{ selectedSample.id }})</h2>
+                    <button @click="closeModal" class="modal-close-btn">&times;</button>
+                </div>
+                <dl class="detail-grid">
+                    <dt>样品名称</dt><dd>{{ selectedSample.sample_name }}</dd>
+                    <dt>快递单号</dt><dd>{{ selectedSample.tracking_number }}</dd>
+                    <dt>接收人</dt><dd>{{ selectedSample.recipient_name }}</dd>
+                    <dt>样品类型</dt><dd>{{ formatPaymentType(selectedSample.payment_type) }}</dd>
+                    <dt>单价/数量</dt><dd>{{ selectedSample.unit_price }} / {{ selectedSample.quantity }}</dd>
+                    <dt>在库状态</dt><dd>{{ formatInventoryStatus(selectedSample.inventory_status) }}</dd>
+                    <dt>具体去向</dt><dd>{{ selectedSample.status_detail }}</dd>
+                    <dt>工厂联系人</dt><dd>{{ selectedSample.factory_contact_person }}</dd>
+                    <dt>联系方式</dt><dd>{{ selectedSample.factory_contact_method }}</dd>
+                    <dt>经办人</dt><dd>{{ selectedSample.handler_name }}</dd>
+                    <dt>保管人</dt><dd>{{ selectedSample.custodian_name }}</dd>
+                    <dt>使用人</dt><dd>{{ selectedSample.user_name }}</dd>
+                    <dt>样品规格</dt><dd>{{ selectedSample.specification }}</dd>
+                    <dt>样品用途</dt><dd>{{ selectedSample.purpose }}</dd>
+                    <dt>备注</dt><dd>{{ selectedSample.remarks }}</dd>
+                    <dt>样品图片</dt>
+                    <dd>
+                        <div class="detail-images">
+                            <img v-for="img in selectedSample.sample_image" :src="img" class="detail-thumbnail" @click="previewImage(selectedSample.sample_image, img)">
+                        </div>
+                    </dd>
+                    <dt>发票/截图</dt>
+                    <dd>
+                        <div class="detail-images">
+                            <img v-for="img in selectedSample.invoice_image" :src="img" class="detail-thumbnail" @click="previewImage(selectedSample.invoice_image, img)">
+                        </div>
+                    </dd>
+                </dl>
             </div>
         </div>
     </div>
@@ -129,73 +194,76 @@
             data() {
                 return {
                     isLoading: true,
-                    statusMessage: '正在获取免登授权码...',
+                    statusMessage: '正在初始化...',
                     user: { isLoggedIn: false, userName: '', userId: '' },
-                    errorDetails: null,
-                    currentTab: 'roles',
+                    currentTab: 'data',
                     users: [],
                     samples: [],
-                    toast: { show: false, message: '', type: 'success', timeoutId: null }
+                    searchQuery: '',
+                    filters: { status: '', payment_type: '' },
+                    sortKey: 'id',
+                    sortOrder: 'desc',
+                    currentPage: 1,
+                    itemsPerPage: 10,
+                    isModalVisible: false,
+                    selectedSample: null
+                }
+            },
+            computed: {
+                filteredAndSortedSamples() {
+                    let result = this.samples;
+                    if (this.searchQuery) {
+                        const query = this.searchQuery.toLowerCase();
+                        result = result.filter(s =>
+                            (s.sample_name && s.sample_name.toLowerCase().includes(query)) ||
+                            (s.tracking_number && s.tracking_number.toLowerCase().includes(query)) ||
+                            (s.recipient_name && s.recipient_name.toLowerCase().includes(query))
+                        );
+                    }
+                    for (const key in this.filters) {
+                        if (this.filters[key]) {
+                            result = result.filter(s => s[key] === this.filters[key]);
+                        }
+                    }
+                    result.sort((a, b) => {
+                        let modifier = this.sortOrder === 'asc' ? 1 : -1;
+                        if (a[this.sortKey] < b[this.sortKey]) return -1 * modifier;
+                        if (a[this.sortKey] > b[this.sortKey]) return 1 * modifier;
+                        return 0;
+                    });
+                    return result;
+                },
+                totalPages() {
+                    return Math.ceil(this.filteredAndSortedSamples.length / this.itemsPerPage);
+                },
+                paginatedSamples() {
+                    const start = (this.currentPage - 1) * this.itemsPerPage;
+                    const end = start + this.itemsPerPage;
+                    return this.filteredAndSortedSamples.slice(start, end);
                 }
             },
             mounted() {
                 this.initialize();
             },
             methods: {
-                showToast(message, type = 'success', duration = 3000) {
-                    if (this.toast.timeoutId) clearTimeout(this.toast.timeoutId);
-                    this.toast.message = message;
-                    this.toast.type = type;
-                    this.toast.show = true;
-                    if (duration > 0) {
-                        this.toast.timeoutId = setTimeout(() => {
-                            this.toast.show = false;
-                            this.toast.timeoutId = null;
-                        }, duration);
-                    }
-                },
                 initialize() {
-                    const urlParams = new URLSearchParams(window.location.search);
-                    const code = urlParams.get('code');
-
-                    if (!code) {
-                        this.statusMessage = '错误：URL中未找到免登授权码(code)。';
-                        this.isLoading = false;
-                        return;
-                    }
-
-                    this.statusMessage = '授权码已获取，正在提交后端验证...';
-
-                    fetch('/api/admin/login', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ code: code })
-                    })
-                    .then(res => res.json())
-                    .then(data => {
-                        if (data.success) {
-                            this.statusMessage = '验证成功，正在加载后台数据...';
-                            this.user = {
-                                isLoggedIn: true,
-                                userName: data.userName,
-                                userId: data.userId
-                            };
-                            window.history.replaceState({}, document.title, "/admin");
-                            this.loadAdminData();
-                        } else {
-                            this.statusMessage = '登录失败：' + data.error;
-                            if(data.details) {
-                                this.errorDetails = JSON.stringify(data.details);
+                    this.statusMessage = '正在检查登录状态...';
+                    fetch('/api/admin/me')
+                        .then(res => res.json())
+                        .then(data => {
+                            if (data.isLoggedIn) {
+                                this.user = data;
+                                this.loadAdminData();
+                            } else {
+                                this.statusMessage = '您尚未登录，请从钉钉后台管理入口进入。';
                             }
-                        }
-                    })
-                    .catch(err => {
-                        this.statusMessage = '登录请求失败，请检查后端服务。';
-                        console.error(err);
-                    })
-                    .finally(() => {
-                        this.isLoading = false;
-                    });
+                        })
+                        .catch(err => {
+                            this.statusMessage = '检查会话失败，请检查后端服务。';
+                        })
+                        .finally(() => {
+                            this.isLoading = false;
+                        });
                 },
                 loadAdminData() {
                     this.fetchUsers();
@@ -209,47 +277,70 @@
                     fetch(`/api/admin/all_samples`)
                         .then(res => res.json()).then(data => { if(Array.isArray(data)) this.samples = data; });
                 },
-                // === [核心修改] 增加了确认弹窗和Toast提示 ===
                 setRole(user) {
-                    const roleMap = { 'admin': '管理员', 'recipient': '普通用户' };
-                    const newRoleName = roleMap[user.role];
-
-                    if (confirm(`您确定要将用户 "${user.user_name}" 的角色修改为 "${newRoleName}" 吗？`)) {
-                        const payload = {
-                            adminId: this.user.userId,
-                            targetUserId: user.user_id,
-                            newRole: user.role
-                        };
-                        fetch('/api/admin/set_role', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(payload)
-                        })
-                        .then(res => res.json())
-                        .then(data => {
-                            if(data.success) {
-                                this.showToast('角色更新成功！', 'success');
-                            } else {
-                                this.showToast('更新失败: ' + data.error, 'error');
-                                this.fetchUsers(); // 失败时，重新获取数据以恢复下拉框
-                            }
-                        });
-                    } else {
-                        // 用户取消操作，重新获取数据以恢复下拉框
-                        this.fetchUsers();
-                    }
+                    const payload = { adminId: this.user.userId, targetUserId: user.user_id, newRole: user.role };
+                    fetch('/api/admin/set_role', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if(data.success) { alert('角色更新成功！'); }
+                        else { alert('更新失败: ' + data.error); this.fetchUsers(); }
+                    });
                 },
                 logout() {
                     fetch('/api/admin/logout').then(() => {
-                        this.showToast('您已成功退出登录', 'success');
                         this.user.isLoggedIn = false;
-                        // 重新加载页面以显示登录界面
-                        window.location.reload();
+                        this.statusMessage = '您已退出登录，请重新从钉钉后台进入。';
                     });
                 },
                 formatTimestamp(ts) {
                     if (!ts) return '';
                     return new Date(ts * 1000).toLocaleString();
+                },
+                formatPaymentType(type) {
+                    const map = { 'prepaid': '寄付件', 'cod': '到付件', 'purchase': '采购件' };
+                    return map[type] || type;
+                },
+                formatInventoryStatus(status) {
+                    const map = { 'in_company': '在公司', 'to_factory': '已寄给工厂', 'to_customer': '已寄给客人' };
+                    return map[status] || status;
+                },
+                // === [新增] 用于在表格中实时计算总金额的方法 ===
+                calculateTotal(price, qty) {
+                    const p = parseFloat(price);
+                    const q = parseInt(qty);
+                    if (!isNaN(p) && !isNaN(q) && p >= 0 && q > 0) {
+                        return (p * q).toFixed(2);
+                    }
+                    return '';
+                },
+                sortBy(key) {
+                    if (this.sortKey === key) {
+                        this.sortOrder = this.sortOrder === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        this.sortKey = key;
+                        this.sortOrder = 'desc';
+                    }
+                },
+                nextPage() {
+                    if (this.currentPage < this.totalPages) this.currentPage++;
+                },
+                prevPage() {
+                    if (this.currentPage > 1) this.currentPage--;
+                },
+                showDetails(sample) {
+                    this.selectedSample = sample;
+                    this.isModalVisible = true;
+                },
+                closeModal() {
+                    this.isModalVisible = false;
+                    this.selectedSample = null;
+                },
+                previewImage(images, clickedImg) {
+                    window.open(clickedImg, '_blank');
                 }
             }
         });
