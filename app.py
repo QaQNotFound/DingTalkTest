@@ -84,7 +84,6 @@ def check_permission():
 
 
 # --- 管理员后台相关API ---
-# === [核心修改] 改造登录接口以返回详细错误 ===
 @app.route('/api/admin/login', methods=['POST'])
 def admin_sso_login():
     code = request.json.get('code')
@@ -156,10 +155,21 @@ def admin_get_users():
 
 @app.route('/api/admin/set_role', methods=['POST'])
 def admin_set_role():
-    if session.get('role') != 'admin': return jsonify({"error": "无权访问"}), 403
+    if session.get('role') != 'admin':
+        return jsonify({"success": False, "error": "会话无效或权限不足"}), 403
+
     data = request.json
+    admin_id = data.get('adminId')
     target_user_id = data.get('targetUserId')
     new_role = data.get('newRole')
+
+    if admin_id != session.get('user_id'):
+        return jsonify({"success": False, "error": "操作员身份验证失败"}), 403
+
+    # 增加角色合法性校验
+    if new_role not in ['admin', 'recipient']:
+        return jsonify({"success": False, "error": "设置了无效的角色"}), 400
+
     success, message = database.set_user_role(target_user_id, new_role)
     if success:
         return jsonify({"success": True, "message": message})

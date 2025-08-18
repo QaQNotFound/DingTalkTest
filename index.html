@@ -390,7 +390,8 @@
                     },
                     determineInitialView(options = {}) {
                         const isAfterSubmit = options.isAfterSubmit || false;
-                        const hasFrontDeskAccess = this.userRole === 'front_desk' || this.userRole === 'admin';
+                        // 现在只判断用户是否为 'admin'
+                        const hasFrontDeskAccess = this.userRole === 'admin';
 
                         if (this.myTasks.length > 0) {
                             this.currentView = 'recipient_task_list';
