@@ -84,8 +84,7 @@ def check_permission():
 
 
 # --- 管理员后台相关API ---
-
-# === [新增] 管理员后台免登接口 ===
+# === [核心修改] 改造登录接口以返回详细错误 ===
 @app.route('/api/admin/login', methods=['POST'])
 def admin_sso_login():
     code = request.json.get('code')
@@ -93,17 +92,22 @@ def admin_sso_login():
         return jsonify({"success": False, "error": "缺少免登授权码"}), 400
 
     # 1. 获取SSO Token
-    sso_token = dingtalk_service.get_sso_token()
-    if not sso_token:
-        return jsonify({"success": False, "error": "获取SSO Token失败"}), 500
+    sso_success, sso_result = dingtalk_service.get_sso_token()
+    if not sso_success:
+        return jsonify({"success": False, "error": "获取SSO Token失败", "details": sso_result}), 500
+    sso_token = sso_result
 
     # 2. 获取用户信息
-    user_info = dingtalk_service.get_sso_user_info(sso_token, code)
-    if not user_info or 'userid' not in user_info:
-        return jsonify({"success": False, "error": "获取用户信息失败"}), 500
+    user_success, user_info_response = dingtalk_service.get_sso_user_info(sso_token, code)
 
-    user_id = user_info['userid']
-    user_name = user_info.get('name', '未知用户')
+    # 校验返回结果的结构
+    if not user_success or 'user_info' not in user_info_response or 'userid' not in user_info_response['user_info']:
+        return jsonify({"success": False, "error": "获取用户信息失败", "details": user_info_response}), 500
+
+    # 从 'user_info' 这个内层对象中提取信息
+    user_details = user_info_response['user_info']
+    user_id = user_details['userid']
+    user_name = user_details.get('name', '未知用户')
 
     # 3. 检查角色权限
     role = database.get_user_role(user_id)

@@ -39,23 +39,20 @@ def get_access_token():
 def get_sso_token():
     """获取企业内部应用-管理后台免登的SSO access_token"""
     url = "https://oapi.dingtalk.com/sso/gettoken"
-    params = {
-        "corpid": config.CORP_ID,
-        "corpsecret": config.SSO_SECRET # 严格使用 SSOSecret
-    }
+    params = { "corpid": config.CORP_ID, "corpsecret": config.SSO_SECRET }
     try:
         response = requests.get(url, params=params)
         response.raise_for_status()
         data = response.json()
         if data.get("errcode") == 0:
             print("成功获取 SSO Token。")
-            return data.get("access_token")
+            return True, data.get("access_token")
         else:
             print(f"获取 SSO access_token 失败: {data}")
-            return None
+            return False, data # 返回原始错误信息
     except requests.exceptions.RequestException as e:
         print(f"获取 SSO access_token 网络请求失败: {e}")
-        return None
+        return False, {"error": "request_failed", "message": str(e)}
 
 def get_sso_user_info(sso_token, code):
     """使用SSO Token和免登码获取用户信息"""
@@ -65,13 +62,13 @@ def get_sso_user_info(sso_token, code):
         response.raise_for_status()
         data = response.json()
         if data.get("errcode") == 0:
-            return data
+            return True, data
         else:
             print(f"通过 SSO code 获取用户信息失败: {data}")
-            return None
+            return False, data # 返回原始错误信息
     except requests.exceptions.RequestException as e:
         print(f"通过 SSO code 获取用户信息网络请求失败: {e}")
-        return None
+        return False, {"error": "request_failed", "message": str(e)}
 
 
 # ... 以下是H5微应用所需的其他函数，保持不变 ...
