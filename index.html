@@ -151,6 +151,16 @@
                         <label for="sampleName">样品名称</label>
                         <input type="text" id="sampleName" v-model="detailForm.sampleName" required placeholder="请输入样品名称">
                     </div>
+
+                    <div class="form-group">
+                        <label for="paymentType">样品类型</label>
+                        <select id="paymentType" v-model="detailForm.paymentType">
+                            <option value="prepaid">寄付件</option>
+                            <option value="cod">到付件</option>
+                            <option value="purchase">采购件</option>
+                        </select>
+                    </div>
+
                     <div class="form-group">
                         <label for="trackingNumber">样品快递单号</label>
                         <div class="input-with-icon">
@@ -158,13 +168,7 @@
                             <img src="Pic/scan.png" class="scan-icon" @click="scanBarcode" v-if="isMobile" alt="扫码">
                         </div>
                     </div>
-                    <div class="form-group">
-                        <label for="factoryContactPerson">工厂联系人</label>
-                        <input type="text" id="factoryContactPerson" v-model="detailForm.factoryContactPerson" placeholder="请输入联系人姓名">
-                    </div>
-                    <div class="form-group">
-                        <label for="factoryContactMethod">联系方式</label>
-                        <input type="text" id="factoryContactMethod" v-model="detailForm.factoryContactMethod" placeholder="请输入电话或微信">
+
                     </div>
                     <div class="form-group">
                         <label for="unitPrice">样品单价 (元)</label>
@@ -179,13 +183,13 @@
                         <input type="text" id="totalAmount" :value="totalAmount" placeholder="总金额支持自动计算">
                     </div>
 
-                    <div class="form-group">
-                        <label for="paymentType">样品类型</label>
-                        <select id="paymentType" v-model="detailForm.paymentType">
-                            <option value="prepaid">寄付件</option>
-                            <option value="cod">到付件</option>
-                            <option value="purchase">采购件</option>
-                        </select>
+                    <div class="form-group full-width">
+                        <label for="specification">样品规格</label>
+                        <textarea id="specification" rows="3" v-model="detailForm.specification"></textarea>
+                    </div>
+                    <div class="form-group full-width">
+                        <label for="purpose">样品用途</label>
+                        <textarea id="purpose" rows="3" v-model="detailForm.purpose"></textarea>
                     </div>
 
                      <div class="form-group">
@@ -201,14 +205,14 @@
                         <input type="text" id="statusDetail" v-model="detailForm.statusDetail" placeholder="例如：寄给哪个工厂/客人">
                     </div>
 
-                    <div class="form-group full-width">
-                        <label for="specification">样品规格</label>
-                        <textarea id="specification" rows="3" v-model="detailForm.specification"></textarea>
+                    <div class="form-group">
+                        <label for="factoryContactPerson">工厂联系人</label>
+                        <input type="text" id="factoryContactPerson" v-model="detailForm.factoryContactPerson" placeholder="请输入联系人姓名">
                     </div>
-                    <div class="form-group full-width">
-                        <label for="purpose">样品用途</label>
-                        <textarea id="purpose" rows="3" v-model="detailForm.purpose"></textarea>
-                    </div>
+                    <div class="form-group">
+                        <label for="factoryContactMethod">联系方式</label>
+                        <input type="text" id="factoryContactMethod" v-model="detailForm.factoryContactMethod" placeholder="请输入电话或微信">
+
 
                     <div class="form-group">
                         <label for="handler">经办人</label>

@@ -177,34 +177,56 @@ def admin_set_role():
         return jsonify({"success": False, "error": message}), 500
 
 
+# === [核心修改] 此接口现在只返回所有数据，筛选逻辑移到前端 ===
 @app.route('/api/admin/all_samples', methods=['GET'])
 def admin_get_all_samples():
     if session.get('role') != 'admin': return jsonify({"error": "无权访问"}), 403
+    # 为了简化，我们让后端返回所有数据，由前端进行搜索和筛选
+    # 这样可以获得更快的界面响应速度
     samples = database.get_all_samples()
     return jsonify(samples)
 
 
+# === [核心修改] 导出接口现在会正确处理筛选参数 ===
 @app.route('/api/admin/export_excel', methods=['GET'])
 def admin_export_excel():
     if session.get('role') != 'admin': return "无权访问", 403
+
+    # 从URL参数中获取筛选条件
+    search_query = request.args.get('searchQuery', None)
+    status_filter = request.args.get('status', None)
+    payment_type_filter = request.args.get('payment_type', None)
+
     try:
-        samples_data = database.get_all_samples()
-        if not samples_data: return "没有数据可以导出", 404
+        # 将筛选条件传递给数据库函数
+        samples_data = database.get_all_samples(
+            search_query=search_query,
+            status_filter=status_filter,
+            payment_type_filter=payment_type_filter
+        )
+
+        if not samples_data:
+            return "没有符合条件的数据可以导出", 404
+
         df = pd.DataFrame(samples_data)
+
         df['created_at'] = pd.to_datetime(df['created_at'], unit='s').dt.tz_localize('UTC').dt.tz_convert(
             'Asia/Shanghai').dt.strftime('%Y-%m-%d %H:%M:%S')
         df['updated_at'] = pd.to_datetime(df['updated_at'], unit='s', errors='coerce').dt.tz_localize(
             'UTC').dt.tz_convert('Asia/Shanghai').dt.strftime('%Y-%m-%d %H:%M:%S')
+
         output = BytesIO()
         writer = pd.ExcelWriter(output, engine='xlsxwriter')
         df.to_excel(writer, index=False, sheet_name='样品数据')
         writer.close()
         output.seek(0)
+
         response = make_response(output.getvalue())
         response.headers[
             "Content-Disposition"] = f"attachment; filename=samples_export_{datetime.now().strftime('%Y%m%d%H%M%S')}.xlsx"
         response.headers["Content-type"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         return response
+
     except Exception as e:
         print(f"导出Excel失败: {e}")
         return "服务器导出错误", 500

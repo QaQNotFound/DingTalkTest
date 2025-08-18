@@ -127,15 +127,47 @@ def set_user_role(user_id, role):
         return False, str(e)
 
 
-# === [核心修改] 在返回数据前，解析图片JSON字符串 ===
-def get_all_samples():
+# === [核心修改] 函数现在接收搜索和筛选参数 ===
+def get_all_samples(search_query=None, status_filter=None, payment_type_filter=None):
+    """获取所有样品数据，支持搜索和筛选"""
     conn = sqlite3.connect(DB_NAME)
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM samples ORDER BY created_at DESC")
+
+    # 构建动态SQL查询
+    query = "SELECT * FROM samples"
+    conditions = []
+    params = []
+
+    if status_filter:
+        conditions.append("status = ?")
+        params.append(status_filter)
+
+    if payment_type_filter:
+        conditions.append("payment_type = ?")
+        params.append(payment_type_filter)
+
+    if search_query:
+        # 模糊搜索多个字段
+        search_condition = """
+        (sample_name LIKE ? OR 
+         tracking_number LIKE ? OR 
+         recipient_name LIKE ?)
+        """
+        conditions.append(search_condition)
+        search_term = f"%{search_query}%"
+        params.extend([search_term, search_term, search_term])
+
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
+
+    query += " ORDER BY created_at DESC"
+
+    cursor.execute(query, params)
     samples_raw = cursor.fetchall()
     conn.close()
 
+    # ... 后续的图片JSON解析逻辑不变 ...
     samples_processed = []
     for sample in samples_raw:
         sample_dict = dict(sample)
@@ -153,6 +185,7 @@ def get_all_samples():
     return samples_processed
 
 
+# ... 其他函数保持不变 ...
 def batch_add_samples(sample_list, initiator_userid):
     try:
         conn = sqlite3.connect(DB_NAME)
@@ -251,3 +284,21 @@ def get_sample_detail_by_id(task_id, user_id):
         return sample_dict
     except Exception as e:
         return None
+
+
+def create_new_sample(user_id, user_name):
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+        current_time = int(time.time())
+        cursor.execute('''
+            INSERT INTO samples (recipient_name, recipient_userid, status, initiator_userid, created_at, payment_type)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', (user_name, user_id, 'pending_info', user_id, current_time, 'prepaid'))
+        new_id = cursor.lastrowid
+        conn.commit()
+        conn.close()
+        return True, new_id
+    except Exception as e:
+        print(f"主动创建样品失败: {e}")
+        return False, str(e)
