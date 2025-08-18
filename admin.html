@@ -34,10 +34,32 @@
         .btn { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; text-decoration: none; display: inline-block; }
         .btn-primary { background-color: #007aff; color: white; }
         .btn-secondary { background-color: #f0f0f0; color: #333; }
+        /* === [新增] Toast 提示样式 === */
+        .toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 20px;
+            border-radius: 6px;
+            color: #fff;
+            font-size: 14px;
+            z-index: 9999;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            animation: toast-fade-in 0.3s ease-out;
+        }
+        .toast-success { background-color: #34c759; }
+        .toast-error { background-color: #ff3b30; }
+        @keyframes toast-fade-in {
+            from { opacity: 0; transform: translate(-50%, -20px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
     </style>
 </head>
 <body>
     <div id="app">
+        <div v-if="toast.show" class="toast" :class="'toast-' + toast.type">{{ toast.message }}</div>
+
         <div v-if="isLoading" class="message-box">
             <h2>正在登录并验证您的管理员身份...</h2>
             <p>{{ statusMessage }}</p>
@@ -112,13 +134,26 @@
                     errorDetails: null,
                     currentTab: 'roles',
                     users: [],
-                    samples: []
+                    samples: [],
+                    toast: { show: false, message: '', type: 'success', timeoutId: null }
                 }
             },
             mounted() {
                 this.initialize();
             },
             methods: {
+                showToast(message, type = 'success', duration = 3000) {
+                    if (this.toast.timeoutId) clearTimeout(this.toast.timeoutId);
+                    this.toast.message = message;
+                    this.toast.type = type;
+                    this.toast.show = true;
+                    if (duration > 0) {
+                        this.toast.timeoutId = setTimeout(() => {
+                            this.toast.show = false;
+                            this.toast.timeoutId = null;
+                        }, duration);
+                    }
+                },
                 initialize() {
                     const urlParams = new URLSearchParams(window.location.search);
                     const code = urlParams.get('code');
@@ -174,30 +209,41 @@
                     fetch(`/api/admin/all_samples`)
                         .then(res => res.json()).then(data => { if(Array.isArray(data)) this.samples = data; });
                 },
+                // === [核心修改] 增加了确认弹窗和Toast提示 ===
                 setRole(user) {
-                    const payload = {
-                        adminId: this.user.userId,
-                        targetUserId: user.user_id,
-                        newRole: user.role
-                    };
-                    fetch('/api/admin/set_role', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    })
-                    .then(res => res.json())
-                    .then(data => {
-                        if(data.success) {
-                            alert('角色更新成功！');
-                        } else {
-                            alert('更新失败: ' + data.error);
-                            this.fetchUsers();
-                        }
-                    });
+                    const roleMap = { 'admin': '管理员', 'recipient': '普通用户' };
+                    const newRoleName = roleMap[user.role];
+
+                    if (confirm(`您确定要将用户 "${user.user_name}" 的角色修改为 "${newRoleName}" 吗？`)) {
+                        const payload = {
+                            adminId: this.user.userId,
+                            targetUserId: user.user_id,
+                            newRole: user.role
+                        };
+                        fetch('/api/admin/set_role', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        })
+                        .then(res => res.json())
+                        .then(data => {
+                            if(data.success) {
+                                this.showToast('角色更新成功！', 'success');
+                            } else {
+                                this.showToast('更新失败: ' + data.error, 'error');
+                                this.fetchUsers(); // 失败时，重新获取数据以恢复下拉框
+                            }
+                        });
+                    } else {
+                        // 用户取消操作，重新获取数据以恢复下拉框
+                        this.fetchUsers();
+                    }
                 },
                 logout() {
                     fetch('/api/admin/logout').then(() => {
-                        alert('您已退出登录，请重新从钉钉后台进入。');
+                        this.showToast('您已成功退出登录', 'success');
+                        this.user.isLoggedIn = false;
+                        // 重新加载页面以显示登录界面
                         window.location.reload();
                     });
                 },

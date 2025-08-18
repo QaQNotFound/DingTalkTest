@@ -1,8 +1,8 @@
 import sqlite3
 import time
 import json
-import config
-import dingtalk_service
+import config  # 导入config
+import dingtalk_service  # 导入dingtalk_service
 
 DB_NAME = 'samples.db'
 
@@ -12,6 +12,7 @@ def init_db():
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
 
+    # 创建样品表
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS samples (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,6 +46,7 @@ def init_db():
     )
     ''')
 
+    # 创建用户表
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS users (
         user_id TEXT PRIMARY KEY,
@@ -57,6 +59,7 @@ def init_db():
     conn.close()
     print("数据库和所有表已成功初始化或已存在。")
 
+    # 初始化管理员
     initialize_admins()
 
 
@@ -103,25 +106,6 @@ def get_user_role(user_id):
         conn.close()
         print(f"新用户 {user_name} ({user_id}) 已自动添加到用户表。")
         return role
-
-
-def create_new_sample(user_id, user_name):
-    """由接收人主动创建一条样品记录"""
-    try:
-        conn = sqlite3.connect(DB_NAME)
-        cursor = conn.cursor()
-        current_time = int(time.time())
-        cursor.execute('''
-            INSERT INTO samples (recipient_name, recipient_userid, status, initiator_userid, created_at, payment_type)
-            VALUES (?, ?, ?, ?, ?, ?)
-        ''', (user_name, user_id, 'pending_info', user_id, current_time, 'prepaid'))
-        new_id = cursor.lastrowid
-        conn.commit()
-        conn.close()
-        return True, new_id
-    except Exception as e:
-        print(f"主动创建样品失败: {e}")
-        return False, str(e)
 
 
 def get_all_users():
@@ -178,9 +162,7 @@ def batch_add_samples(sample_list, initiator_userid):
         return False, str(e), []
 
 
-# === [核心修改] 更新语句中增加了 payment_type 字段的保存 ===
 def update_sample_details(task_id, details):
-    """根据任务ID，更新样品的详细信息"""
     try:
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
@@ -205,7 +187,7 @@ def update_sample_details(task_id, details):
             details.get('userName'), details.get('userUserId'), details.get('remarks'),
             sample_images_json, invoice_images_json,
             details.get('factoryContactPerson'), details.get('factoryContactMethod'),
-            details.get('paymentType'),  # 新增：保存付款方式
+            details.get('paymentType'),
             'completed',
             int(time.time()),
             task_id
@@ -214,7 +196,6 @@ def update_sample_details(task_id, details):
         conn.close()
         return True, "更新成功"
     except Exception as e:
-        print(f"数据库更新失败: {e}")
         return False, str(e)
 
 
@@ -257,3 +238,21 @@ def get_sample_detail_by_id(task_id, user_id):
         return sample_dict
     except Exception as e:
         return None
+
+
+def create_new_sample(user_id, user_name):
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+        current_time = int(time.time())
+        cursor.execute('''
+            INSERT INTO samples (recipient_name, recipient_userid, status, initiator_userid, created_at, payment_type)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', (user_name, user_id, 'pending_info', user_id, current_time, 'prepaid'))
+        new_id = cursor.lastrowid
+        conn.commit()
+        conn.close()
+        return True, new_id
+    except Exception as e:
+        print(f"主动创建样品失败: {e}")
+        return False, str(e)
