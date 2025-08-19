@@ -157,6 +157,7 @@
                     <dt>样品接收人</dt><dd>{{ selectedSample.recipient_name }}</dd>
                     <dt>样品类型</dt><dd>{{ formatPaymentType(selectedSample.payment_type) }}</dd>
                     <dt>单价/数量</dt><dd>{{ selectedSample.unit_price }} / {{ selectedSample.quantity }}</dd>
+                    <dt>样品总金额</dt><dd>{{ calculateTotal(selectedSample.unit_price, selectedSample.quantity) }}</dd>
                     <dt>在库状态</dt><dd>{{ formatInventoryStatus(selectedSample.inventory_status) }}</dd>
                     <dt>具体去向</dt><dd>{{ selectedSample.status_detail }}</dd>
                     <dt>工厂联系人</dt><dd>{{ selectedSample.factory_contact_person }}</dd>

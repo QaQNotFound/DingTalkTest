@@ -188,6 +188,7 @@ def admin_export_excel():
     COLUMN_MAP = {
         'id': 'ID', 'status': '流程状态', 'sample_name': '样品名称', 'payment_type': '样品类型',
         'tracking_number': '样品快递单号', 'unit_price': '样品单价', 'quantity': '样品数量',
+        'total_amount': '样品总金额',  # 新增：为动态计算的列定义中文名
         'inventory_status': '在库状态', 'status_detail': '具体去向', 'specification': '样品规格',
         'purpose': '样品用途', 'handler_name': '经办人', 'custodian_name': '保管人',
         'user_name': '使用人', 'remarks': '备注说明', 'recipient_name': '接收人',
@@ -215,6 +216,15 @@ def admin_export_excel():
 
         df = pd.DataFrame(samples_data)
 
+        # === [核心修改] 开始：在数据处理阶段计算总金额 ===
+        if 'unit_price' in df.columns and 'quantity' in df.columns:
+            # 将列转换为数字类型，非数字的会变成NaN
+            df['unit_price'] = pd.to_numeric(df['unit_price'], errors='coerce')
+            df['quantity'] = pd.to_numeric(df['quantity'], errors='coerce')
+            # 计算总金额，然后用fillna(0)将NaN值替换为0
+            df['total_amount'] = (df['unit_price'] * df['quantity']).fillna(0)
+        # === [核心修改] 结束 ===
+
         base_url = config.BASE_URL.rstrip('/')
 
         def format_urls_with_comma(path_list):
@@ -230,10 +240,13 @@ def admin_export_excel():
             df['invoice_image'] = df['invoice_image'].apply(format_urls_with_comma)
 
         if selected_fields:
+            # 确保 total_amount 也在可选字段中
+            if 'total_amount' in selected_fields and 'total_amount' not in df.columns:
+                # 如果用户想导出总金额但我们没算出来，就添加一个空列
+                df['total_amount'] = 0
             valid_fields = [field for field in selected_fields if field in df.columns]
             df = df[valid_fields]
 
-        # === [核心修改] 在重命名前，先进行数据翻译 ===
         if 'payment_type' in df.columns:
             payment_map = {'prepaid': '寄付件', 'cod': '到付件', 'purchase': '采购件'}
             df['payment_type'] = df['payment_type'].map(payment_map).fillna(df['payment_type'])
