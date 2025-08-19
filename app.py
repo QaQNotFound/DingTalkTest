@@ -7,7 +7,6 @@ import database
 import dingtalk_service
 import config, time, random, string
 from datetime import datetime
-import json
 import pandas as pd
 from io import BytesIO
 

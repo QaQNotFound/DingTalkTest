@@ -298,6 +298,7 @@ def get_sample_detail_by_id(task_id, user_id):
 
 
 def create_new_sample(user_id, user_name):
+    """由接收人主动创建一条样品记录"""
     try:
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
@@ -305,7 +306,7 @@ def create_new_sample(user_id, user_name):
         cursor.execute('''
             INSERT INTO samples (recipient_name, recipient_userid, status, initiator_userid, created_at, payment_type)
             VALUES (?, ?, ?, ?, ?, ?)
-        ''', (user_name, user_id, 'pending_info', user_id, current_time, 'prepaid'))
+        ''', (user_name, user_id, 'pending_info', user_id, current_time, '')) # 默认值改为空字符串
         new_id = cursor.lastrowid
         conn.commit()
         conn.close()

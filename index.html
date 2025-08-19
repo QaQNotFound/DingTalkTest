@@ -96,14 +96,16 @@
                         </div>
                         <div class="form-group payment-group">
                             <label>样品类型</label>
-                            <select v-model="sample.paymentType">
+                            <select v-model="sample.paymentType" required>
+                                <!-- === [核心修改] 增加了 hidden 属性 === -->
+                                <option value="" disabled hidden>请选择类型</option>
                                 <option value="prepaid">寄付件</option>
                                 <option value="cod">到付件</option>
                                 <option value="purchase">采购件</option>
                             </select>
                         </div>
                         <div class="form-group amount-group" v-if="sample.paymentType === 'prepaid'">
-                            <label>快递金额 (元)</label>
+                            <label>付款金额 (元)</label>
                             <input type="number" v-model.number="sample.paymentAmount" placeholder="金额" min="0" step="0.01">
                         </div>
                     </div>
@@ -151,24 +153,20 @@
                         <label for="sampleName">样品名称</label>
                         <input type="text" id="sampleName" v-model="detailForm.sampleName" required placeholder="请输入样品名称">
                     </div>
-
-                    <div class="form-group">
-                        <label for="paymentType">样品类型</label>
-                        <select id="paymentType" v-model="detailForm.paymentType">
-                            <option value="prepaid">寄付件</option>
-                            <option value="cod">到付件</option>
-                            <option value="purchase">采购件</option>
-                        </select>
-                    </div>
-
                     <div class="form-group">
                         <label for="trackingNumber">样品快递单号</label>
                         <div class="input-with-icon">
-                            <input type="text" id="trackingNumber" v-model="detailForm.trackingNumber" style="background-color:#eee;">
+                            <input type="text" id="trackingNumber" v-model="detailForm.trackingNumber" readonly style="background-color:#eee;">
                             <img src="Pic/scan.png" class="scan-icon" @click="scanBarcode" v-if="isMobile" alt="扫码">
                         </div>
                     </div>
-
+                    <div class="form-group">
+                        <label for="factoryContactPerson">工厂联系人</label>
+                        <input type="text" id="factoryContactPerson" v-model="detailForm.factoryContactPerson" placeholder="请输入联系人姓名">
+                    </div>
+                    <div class="form-group">
+                        <label for="factoryContactMethod">联系方式</label>
+                        <input type="text" id="factoryContactMethod" v-model="detailForm.factoryContactMethod" placeholder="请输入电话或微信">
                     </div>
                     <div class="form-group">
                         <label for="unitPrice">样品单价 (元)</label>
@@ -183,18 +181,22 @@
                         <input type="text" id="totalAmount" :value="totalAmount" placeholder="总金额支持自动计算">
                     </div>
 
-                    <div class="form-group full-width">
-                        <label for="specification">样品规格</label>
-                        <textarea id="specification" rows="3" v-model="detailForm.specification"></textarea>
-                    </div>
-                    <div class="form-group full-width">
-                        <label for="purpose">样品用途</label>
-                        <textarea id="purpose" rows="3" v-model="detailForm.purpose"></textarea>
+                    <div class="form-group">
+                        <label for="paymentType">样品类型</label>
+                        <select id="paymentType" v-model="detailForm.paymentType" required>
+                            <!-- === [核心修改] 增加了 hidden 属性 === -->
+                            <option value="" disabled hidden>请选择样品类型</option>
+                            <option value="prepaid">寄付件</option>
+                            <option value="cod">到付件</option>
+                            <option value="purchase">采购件</option>
+                        </select>
                     </div>
 
                      <div class="form-group">
                         <label for="status">在库状态</label>
-                        <select id="status" v-model="detailForm.status">
+                        <select id="status" v-model="detailForm.status" required>
+                            <!-- === [核心修改] 增加了 hidden 属性 === -->
+                            <option value="" disabled hidden>请选择在库状态</option>
                             <option value="in_company">在公司</option>
                             <option value="to_factory">已寄给工厂</option>
                             <option value="to_customer">已寄给客人</option>
@@ -205,14 +207,14 @@
                         <input type="text" id="statusDetail" v-model="detailForm.statusDetail" placeholder="例如：寄给哪个工厂/客人">
                     </div>
 
-                    <div class="form-group">
-                        <label for="factoryContactPerson">工厂联系人</label>
-                        <input type="text" id="factoryContactPerson" v-model="detailForm.factoryContactPerson" placeholder="请输入联系人姓名">
+                    <div class="form-group full-width">
+                        <label for="specification">样品规格</label>
+                        <textarea id="specification" rows="3" v-model="detailForm.specification"></textarea>
                     </div>
-                    <div class="form-group">
-                        <label for="factoryContactMethod">工厂联系方式</label>
-                        <input type="text" id="factoryContactMethod" v-model="detailForm.factoryContactMethod" placeholder="请输入电话或微信">
-
+                    <div class="form-group full-width">
+                        <label for="purpose">样品用途</label>
+                        <textarea id="purpose" rows="3" v-model="detailForm.purpose"></textarea>
+                    </div>
 
                     <div class="form-group">
                         <label for="handler">经办人</label>
@@ -278,10 +280,11 @@
                         corpId: '',
                         currentView: null,
                         currentTaskId: null,
-                        sampleList: [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null }],
+                        sampleList: [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: '', paymentAmount: null }],
                         myTasks: [],
                         detailForm: {
-                            sampleName: '', trackingNumber: '', unitPrice: null, quantity: null, status: 'in_company',
+                            sampleName: '', trackingNumber: '', unitPrice: null, quantity: null,
+                            status: '',
                             statusDetail: '', specification: '', purpose: '', remarks: '',
                             handlerName: '', handlerUserId: '',
                             custodianName: '', custodianUserId: '',
@@ -290,7 +293,7 @@
                             invoice_image: [],
                             factoryContactPerson: '',
                             factoryContactMethod: '',
-                            paymentType: 'prepaid'
+                            paymentType: ''
                         },
                         countdown: 3,
                         isMobile: false,
@@ -394,8 +397,7 @@
                     },
                     determineInitialView(options = {}) {
                         const isAfterSubmit = options.isAfterSubmit || false;
-                        // 现在只判断用户是否为 'admin'
-                        const hasFrontDeskAccess = this.userRole === 'admin';
+                        const hasFrontDeskAccess = this.userRole === 'front_desk' || this.userRole === 'admin';
 
                         if (this.myTasks.length > 0) {
                             this.currentView = 'recipient_task_list';
@@ -437,7 +439,9 @@
                             this.detailForm.trackingNumber = detail.tracking_number || '';
                             this.detailForm.unitPrice = detail.unit_price;
                             this.detailForm.quantity = detail.quantity || 1;
-                            this.detailForm.status = detail.inventory_status || 'in_company';
+                            this.detailForm.status = detail.inventory_status || '';
+                            this.detailForm.paymentType = detail.payment_type || '';
+
                             this.detailForm.statusDetail = detail.status_detail || '';
                             this.detailForm.specification = detail.specification || '';
                             this.detailForm.purpose = detail.purpose || '';
@@ -452,7 +456,6 @@
                             this.detailForm.invoice_image = detail.invoice_image || [];
                             this.detailForm.factoryContactPerson = detail.factory_contact_person || '';
                             this.detailForm.factoryContactMethod = detail.factory_contact_method || '';
-                            this.detailForm.paymentType = detail.payment_type || 'prepaid';
 
                             this.currentTaskId = task.id;
                             this.currentView = 'recipient_detail';
@@ -498,7 +501,7 @@
                         });
                     },
                     addRow() {
-                        this.sampleList.push({ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null });
+                        this.sampleList.push({ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: '', paymentAmount: null });
                     },
                     removeRow(index) { if (this.sampleList.length > 1) { this.sampleList.splice(index, 1); } },
                     submitForm() {
@@ -513,7 +516,7 @@
                         .then(response => response.json()).then(data => {
                             if (data.success) {
                                 this.showToast('提交成功！', 'success');
-                                this.sampleList = [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: 'prepaid', paymentAmount: null }];
+                                this.sampleList = [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: '', paymentAmount: null }];
                             } else { this.showToast('提交失败: ' + (data.message || data.error), 'error'); }
                         }).catch(error => {
                             this.showToast('网络请求失败，请检查后端服务', 'error');

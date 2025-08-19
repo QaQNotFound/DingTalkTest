@@ -1,14 +1,8 @@
 import requests
 import time
-import random
-import string
 import hashlib
 import config
-import json
-import hmac
-import base64
 
-# cache
 cache={}
 
 def get_access_token():
