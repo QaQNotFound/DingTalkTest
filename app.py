@@ -215,24 +215,32 @@ def admin_export_excel():
 
         df = pd.DataFrame(samples_data)
 
-        # === [核心修改] 使用更可靠的分隔符 "; " ===
         base_url = config.BASE_URL.rstrip('/')
 
-        def format_urls_for_excel(path_list):
+        def format_urls_with_comma(path_list):
             if not isinstance(path_list, list):
                 return ""
             full_urls = [f"{base_url}/{path}" for path in path_list]
-            return "; ".join(full_urls)  # 使用分号和空格拼接
+            return ", ".join(full_urls)
 
         if 'sample_image' in df.columns:
-            df['sample_image'] = df['sample_image'].apply(format_urls_for_excel)
+            df['sample_image'] = df['sample_image'].apply(format_urls_with_comma)
 
         if 'invoice_image' in df.columns:
-            df['invoice_image'] = df['invoice_image'].apply(format_urls_for_excel)
+            df['invoice_image'] = df['invoice_image'].apply(format_urls_with_comma)
 
         if selected_fields:
             valid_fields = [field for field in selected_fields if field in df.columns]
             df = df[valid_fields]
+
+        # === [核心修改] 在重命名前，先进行数据翻译 ===
+        if 'payment_type' in df.columns:
+            payment_map = {'prepaid': '寄付件', 'cod': '到付件', 'purchase': '采购件'}
+            df['payment_type'] = df['payment_type'].map(payment_map).fillna(df['payment_type'])
+
+        if 'inventory_status' in df.columns:
+            inventory_map = {'in_company': '在公司', 'to_factory': '已寄给工厂', 'to_customer': '已寄给客人'}
+            df['inventory_status'] = df['inventory_status'].map(inventory_map).fillna(df['inventory_status'])
 
         df.rename(columns=COLUMN_MAP, inplace=True)
 
@@ -250,9 +258,7 @@ def admin_export_excel():
         workbook = writer.book
         worksheet = writer.sheets['样品数据']
 
-        # 自动调整所有列的宽度
         for i, col in enumerate(df.columns):
-            # 计算列宽时，考虑中文和英文的宽度差异
             column_len = df[col].astype(str).map(
                 lambda x: sum(2 if '\u4e00' <= char <= '\u9fff' else 1 for char in x)).max()
             header_len = sum(2 if '\u4e00' <= char <= '\u9fff' else 1 for char in col)
