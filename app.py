@@ -462,6 +462,15 @@ def get_my_tasks():
         task['initiator_name'] = initiator_info['name'] if initiator_info else '未知'
     return jsonify(tasks)
 
+# [新增] 获取用户已完成任务的API
+@app.route('/api/samples/my_completed_tasks', methods=['GET'])
+def get_my_completed_tasks():
+    user_id = request.args.get('userId')
+    if not user_id:
+        return jsonify({"error": "Missing userId"}), 400
+
+    tasks = database.get_completed_samples_by_userid(user_id)
+    return jsonify(tasks)
 
 @app.route('/api/samples/detail/<int:task_id>', methods=['GET'])
 def get_task_detail(task_id):

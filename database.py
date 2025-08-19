@@ -314,3 +314,21 @@ def create_new_sample(user_id, user_name):
     except Exception as e:
         print(f"主动创建样品失败: {e}")
         return False, str(e)
+
+# [新增] 获取用户已完成的样品列表
+def get_completed_samples_by_userid(user_id):
+    """获取指定接收人已完成的样品列表"""
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT id, sample_name, created_at, tracking_number FROM samples 
+            WHERE recipient_userid = ? AND status = ? ORDER BY updated_at DESC
+        ''', (user_id, 'completed'))
+        samples = [dict(row) for row in cursor.fetchall()]
+        conn.close()
+        return samples
+    except Exception as e:
+        print(f"获取已完成样品列表失败: {e}")
+        return []

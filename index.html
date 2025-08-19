@@ -61,6 +61,9 @@
         .proactive-action-bar { margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #eee; text-align: center; }
         .proactive-action-bar .btn { width: 100%; font-size: 16px; background-color: #007aff; color: white; border: none; }
         .proactive-action-bar .btn:disabled { background-color: #c7c7cc; cursor: not-allowed; }
+        .tabs { display: flex; border-bottom: 1px solid #eee; margin-bottom: 20px; }
+        .tab-button { padding: 10px 15px; cursor: pointer; border: none; background: none; font-size: 16px; color: #555; margin-bottom: -1px; }
+        .tab-button.active { color: #007aff; border-bottom: 2px solid #007aff; font-weight: bold; }
         @media (max-width: 768px) {
             .form-grid { grid-template-columns: 1fr; }
             .sample-item { flex-direction: column; align-items: stretch; }
@@ -124,21 +127,51 @@
                 </button>
             </div>
 
-            <div v-if="myTasks.length > 0">
-                <p>你好, {{ userName }}。以下是等待您补充信息的样品：</p>
-                <div v-for="task in myTasks" :key="task.id" class="task-item">
-                    <div class="task-info">
-                        <span class="initiator">发起人: {{ task.initiator_name || '未知' }}</span>
-                        <span class="tracking-number">快递单号: {{ task.tracking_number || '未填写' }}</span>
-                        <span>登记时间: {{ new Date(task.created_at * 1000).toLocaleString() }}</span>
-                    </div>
-                    <div class="task-actions">
-                        <button @click="viewTaskDetail(task)">处理</button>
+            <div class="tabs">
+                <button class="tab-button" :class="{ active: activeTab === 'pending' }" @click="activeTab = 'pending'">
+                    待处理 ({{ myTasks.length }})
+                </button>
+                <button class="tab-button" :class="{ active: activeTab === 'completed' }" @click="activeTab = 'completed'">
+                    已完成
+                </button>
+            </div>
+
+            <div v-if="activeTab === 'pending'">
+                <div v-if="myTasks.length > 0">
+                    <p>你好, {{ userName }}。以下是等待您补充信息的样品：</p>
+                    <div v-for="task in myTasks" :key="task.id" class="task-item">
+                        <div class="task-info">
+                            <span class="initiator">发起人: {{ task.initiator_name || '未知' }}</span>
+                            <span class="tracking-number">快递单号: {{ task.tracking_number || '未填写' }}</span>
+                            <span>登记时间: {{ new Date(task.created_at * 1000).toLocaleString() }}</span>
+                        </div>
+                        <div class="task-actions">
+                            <button @click="viewTaskDetail(task)">处理</button>
+                        </div>
                     </div>
                 </div>
+                <div v-else class="loading-text">
+                    <p>您当前没有待处理的样品。</p>
+                </div>
             </div>
-            <div v-else class="loading-text">
-                <p>您当前没有待处理的样品。</p>
+
+            <div v-if="activeTab === 'completed'">
+                <div v-if="myCompletedTasks.length > 0">
+                    <p>以下是您已处理完成的样品记录，点击可进行修改：</p>
+                    <div v-for="task in myCompletedTasks" :key="task.id" class="task-item">
+                        <div class="task-info">
+                            <span class="initiator">样品名称: {{ task.sample_name || '未命名' }}</span>
+                            <span class="tracking-number">快递单号: {{ task.tracking_number || '未填写' }}</span>
+                            <span>登记时间: {{ new Date(task.created_at * 1000).toLocaleString() }}</span>
+                        </div>
+                        <div class="task-actions">
+                            <button @click="viewTaskDetail(task)">修改</button>
+                        </div>
+                    </div>
+                </div>
+                <div v-else class="loading-text">
+                    <p>您还没有已完成的样品记录。</p>
+                </div>
             </div>
         </div>
 
@@ -278,6 +311,8 @@
                         currentTaskId: null,
                         sampleList: [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: '', paymentAmount: null }],
                         myTasks: [],
+                        myCompletedTasks: [], // <-- [新增] 存放已完成任务
+                        activeTab: 'pending', // <-- [新增] 用于切换 'pending' 或 'completed'
                         detailForm: {
                             sampleName: '', trackingNumber: '', unitPrice: null, quantity: null,
                             status: '',
@@ -372,12 +407,14 @@
                     initializeAppData() {
                         this.isLoading = true;
                         const permissionPromise = fetch(`/api/check_permission?userId=${this.userId}`).then(res => res.json());
-                        const tasksPromise = fetch(`/api/samples/mytasks?userId=${this.userId}`).then(res => res.json());
 
-                        Promise.all([permissionPromise, tasksPromise])
-                            .then(([permissionResult, tasksResult]) => {
+                        // 同时获取待办和已完成列表
+                        const tasksPromise = this.fetchMyTasks();
+                        const completedTasksPromise = this.fetchMyCompletedTasks();
+
+                        Promise.all([permissionPromise, tasksPromise, completedTasksPromise])
+                            .then(([permissionResult, ...rest]) => {
                                 this.userRole = permissionResult.role || 'recipient';
-                                this.myTasks = tasksResult || [];
                                 this.determineInitialView();
                             })
                             .catch(err => {
@@ -407,19 +444,28 @@
                         }
                     },
                     fetchMyTasks(options = {}) {
-                        this.isLoading = true;
-                        fetch(`/api/samples/mytasks?userId=${this.userId}`)
-                            .then(res => res.json())
-                            .then(tasks => {
-                                this.myTasks = tasks;
-                                this.determineInitialView(options);
-                            })
-                            .catch(err => {
-                                this.showToast('刷新任务列表失败', 'error');
-                            })
-                            .finally(() => {
-                                this.isLoading = false;
-                            });
+                            // 返回Promise，以便Promise.all可以使用
+                            return fetch(`/api/samples/mytasks?userId=${this.userId}`)
+                                .then(res => res.json())
+                                .then(tasks => {
+                                    this.myTasks = tasks;
+                                    if(options.determineView) {
+                                         this.determineInitialView(options);
+                                    }
+                                })
+                                .catch(err => {
+                                    this.showToast('刷新任务列表失败', 'error');
+                                });
+                    },
+                    fetchMyCompletedTasks() {
+                            return fetch(`/api/samples/my_completed_tasks?userId=${this.userId}`)
+                                .then(res => res.json())
+                                .then(tasks => {
+                                    this.myCompletedTasks = tasks;
+                                })
+                                .catch(err => {
+                                    this.showToast('获取已完成列表失败', 'error');
+                                });
                     },
                     viewTaskDetail(task) {
                         this.isLoading = true;
@@ -592,8 +638,12 @@
                         .then(res => res.json())
                         .then(data => {
                             if (data.success) {
-                                this.showToast('详细信息提交成功！', 'success');
-                                this.fetchMyTasks({ isAfterSubmit: true });
+                                this.showToast('信息更新成功！', 'success');
+                                // [核心修改] 提交成功后，返回列表页并激活“已完成”Tab
+                                this.currentView = 'recipient_task_list';
+                                this.activeTab = 'completed';
+                                this.fetchMyTasks(); // 刷新待办列表
+                                this.fetchMyCompletedTasks(); // 刷新已完成列表
                             } else {
                                 this.showToast('提交失败: ' + data.details, 'error');
                             }
