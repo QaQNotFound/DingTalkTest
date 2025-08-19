@@ -188,13 +188,16 @@ def admin_export_excel():
     COLUMN_MAP = {
         'id': 'ID', 'status': '流程状态', 'sample_name': '样品名称', 'payment_type': '样品类型',
         'tracking_number': '样品快递单号', 'unit_price': '样品单价', 'quantity': '样品数量',
-        'total_amount': '样品总金额',  # 新增：为动态计算的列定义中文名
+        'total_amount': '样品总金额',
         'inventory_status': '在库状态', 'status_detail': '具体去向', 'specification': '样品规格',
         'purpose': '样品用途', 'handler_name': '经办人', 'custodian_name': '保管人',
         'user_name': '使用人', 'remarks': '备注说明', 'recipient_name': '接收人',
         'created_at': '登记时间', 'updated_at': '更新时间', 'factory_contact_person': '工厂联系人',
         'factory_contact_method': '联系方式',
-        'sample_image': '样品图片链接', 'invoice_image': '发票/截图链接'
+        'sample_image': '样品图片链接', 'invoice_image': '发票/截图链接',
+        'reimbursement_amount': '报销金额',
+        'reimbursement_date': '报销日期',
+        'reimbursement_company': '报销公司'
     }
 
     search_query = request.args.get('searchQuery', None)
@@ -340,6 +343,26 @@ def admin_send_reminder():
         return jsonify({"success": True, "message": "提醒发送成功"})
     else:
         return jsonify({"success": False, "error": "发送通知失败", "details": response_data}), 500
+
+# [新增] 管理员更新财务详情的API接口
+@app.route('/api/admin/sample/<int:task_id>/financial_details', methods=['POST'])
+def admin_update_financial_details(task_id):
+    if session.get('role') != 'admin':
+        return jsonify({"success": False, "error": "无权访问"}), 403
+
+    data = request.json
+    admin_user_id = session.get('user_id')
+
+    # 校验传入的数据
+    if not all(k in data for k in ['amount', 'date', 'company']):
+         return jsonify({"success": False, "error": "缺少财务信息参数"}), 400
+
+    success, message = database.update_financial_details(task_id, data, admin_user_id)
+
+    if success:
+        return jsonify({"success": True, "message": message})
+    else:
+        return jsonify({"success": False, "error": message}), 500
 
 # 下面为基本用户的功能
 @app.route('/api/samples/batch_initiate', methods=['POST'])

@@ -180,6 +180,29 @@
                             <img v-for="img in selectedSample.invoice_image" :src="img" class="detail-thumbnail" @click="previewImage(selectedSample.invoice_image, img)">
                         </div>
                     </dd>
+                    <dt>报销金额</dt>
+                    <dd>
+                        <input type="number" v-model.number="selectedSample.reimbursement_amount" placeholder="输入已审批报销的金额" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
+                    </dd>
+
+                    <dt>报销日期</dt>
+                    <dd>
+                        <input type="date" v-model="selectedSample.reimbursement_date" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
+                    </dd>
+
+                    <dt>报销公司</dt>
+                    <dd>
+                        <select v-model="selectedSample.reimbursement_company" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; background-color: white;">
+                            <option value="" disabled>请选择</option>
+                            <option value="江苏平义">江苏平义</option>
+                            <option value="上海平义">上海平义</option>
+                        </select>
+                    </dd>
+
+                    <dt></dt> <dd style="text-align: right;">
+                        <button class="btn btn-primary" @click="saveFinancialDetails">保存财务信息</button>
+                    </dd>
+
                 </dl>
             </div>
         </div>
@@ -234,7 +257,10 @@
                         'total_amount': '样品总金额', 'inventory_status': '在库状态', 'status_detail': '具体去向',
                         'specification': '样品规格', 'purpose': '样品用途', 'handler_name': '经办人',
                         'custodian_name': '保管人', 'user_name': '使用人', 'remarks': '备注说明',
-                        'created_at': '登记时间', 'updated_at': '更新时间','sample_image': '样品图片链接', 'invoice_image': '发票/截图链接'
+                        'created_at': '登记时间', 'updated_at': '更新时间','sample_image': '样品图片链接', 'invoice_image': '发票/截图链接',
+                        'reimbursement_amount': '报销金额',
+                        'reimbursement_date': '报销日期',
+                        'reimbursement_company': '报销公司'
                     },
                     selectedExportFields: [],
                     displayedFields: []
@@ -257,10 +283,14 @@
                     let result = this.samples;
                     if (this.searchQuery) {
                         const query = this.searchQuery.toLowerCase();
+                        // [核心修改] 在这里添加新的过滤条件
                         result = result.filter(s =>
                             (s.sample_name && s.sample_name.toLowerCase().includes(query)) ||
                             (s.tracking_number && s.tracking_number.toLowerCase().includes(query)) ||
-                            (s.recipient_name && s.recipient_name.toLowerCase().includes(query))
+                            (s.recipient_name && s.recipient_name.toLowerCase().includes(query)) ||
+                            (s.reimbursement_company && s.reimbursement_company.toLowerCase().includes(query)) ||
+                            (s.reimbursement_date && s.reimbursement_date.includes(query)) ||
+                            (s.status_detail && s.status_detail.toLowerCase().includes(query))
                         );
                     }
                     if (this.filters.status) {
@@ -485,6 +515,36 @@
                 },
                 previewImage(images, clickedImg) {
                     window.open(clickedImg, '_blank');
+                },
+                saveFinancialDetails() {
+                    if (!this.selectedSample || !this.selectedSample.id) return;
+
+                    const taskId = this.selectedSample.id;
+                    const payload = {
+                        amount: this.selectedSample.reimbursement_amount || null,
+                        date: this.selectedSample.reimbursement_date || '',
+                        company: this.selectedSample.reimbursement_company || ''
+                    };
+
+                    fetch(`/api/admin/sample/${taskId}/financial_details`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            alert('财务信息保存成功！');
+                            // 刷新主列表数据以同步
+                            this.fetchSamples();
+                            this.closeModal(); // 可选：保存成功后关闭弹窗
+                        } else {
+                            alert('保存失败: ' + data.error);
+                        }
+                    })
+                    .catch(err => {
+                        alert('网络请求失败，请检查后端服务。');
+                    });
                 },
                 sendReminder(sample) {
                     if (confirm(`您确定要向用户 "${sample.recipient_name}" 发送一条样品处理提醒吗？`)) {

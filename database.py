@@ -41,7 +41,10 @@ def init_db():
         sample_image TEXT,
         invoice_image TEXT,
         factory_contact_person TEXT,
-        factory_contact_method TEXT
+        factory_contact_method TEXT,
+        reimbursement_amount REAL,
+        reimbursement_date TEXT,
+        reimbursement_company TEXT
     )
     ''')
 
@@ -145,14 +148,19 @@ def get_all_samples(search_query=None, status_filter=None, payment_type_filter=N
         params.append(payment_type_filter)
 
     if search_query:
+        # [核心修改] 在这里添加新的搜索字段
         search_condition = """
         (sample_name LIKE ? OR 
          tracking_number LIKE ? OR 
-         recipient_name LIKE ?)
+         recipient_name LIKE ? OR
+         reimbursement_company LIKE ? OR
+         reimbursement_date LIKE ? OR
+         status_detail LIKE ?)
         """
         conditions.append(search_condition)
         search_term = f"%{search_query}%"
-        params.extend([search_term, search_term, search_term])
+        # [核心修改] 对应增加两个参数
+        params.extend([search_term, search_term, search_term, search_term, search_term, search_term])
 
     if conditions:
         query += " WHERE " + " AND ".join(conditions)
@@ -332,3 +340,31 @@ def get_completed_samples_by_userid(user_id):
     except Exception as e:
         print(f"获取已完成样品列表失败: {e}")
         return []
+
+# [新增] 更新财务详情的函数
+def update_financial_details(task_id, details, admin_user_id):
+    """更新指定样品的财务审批详情"""
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+        cursor.execute('''
+            UPDATE samples SET
+                reimbursement_amount = ?,
+                reimbursement_date = ?,
+                reimbursement_company = ?,
+                updated_at = ?
+            WHERE id = ?
+        ''', (
+            details.get('amount'),
+            details.get('date'),
+            details.get('company'),
+            int(time.time()),
+            task_id
+        ))
+        conn.commit()
+        conn.close()
+        print(f"管理员 {admin_user_id} 更新了样品 {task_id} 的财务信息。")
+        return True, "财务信息更新成功"
+    except Exception as e:
+        print(f"更新财务信息失败: {e}")
+        return False, str(e)
