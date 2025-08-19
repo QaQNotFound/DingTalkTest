@@ -127,14 +127,11 @@ def set_user_role(user_id, role):
         return False, str(e)
 
 
-# === [核心修改] 函数现在接收搜索和筛选参数 ===
 def get_all_samples(search_query=None, status_filter=None, payment_type_filter=None):
-    """获取所有样品数据，支持搜索和筛选"""
     conn = sqlite3.connect(DB_NAME)
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
-    # 构建动态SQL查询
     query = "SELECT * FROM samples"
     conditions = []
     params = []
@@ -148,7 +145,6 @@ def get_all_samples(search_query=None, status_filter=None, payment_type_filter=N
         params.append(payment_type_filter)
 
     if search_query:
-        # 模糊搜索多个字段
         search_condition = """
         (sample_name LIKE ? OR 
          tracking_number LIKE ? OR 
@@ -167,7 +163,6 @@ def get_all_samples(search_query=None, status_filter=None, payment_type_filter=N
     samples_raw = cursor.fetchall()
     conn.close()
 
-    # ... 后续的图片JSON解析逻辑不变 ...
     samples_processed = []
     for sample in samples_raw:
         sample_dict = dict(sample)
@@ -183,6 +178,22 @@ def get_all_samples(search_query=None, status_filter=None, payment_type_filter=N
         samples_processed.append(sample_dict)
 
     return samples_processed
+
+
+# === [新增] 专门供管理员使用的查询函数 ===
+def get_sample_by_id_for_admin(task_id):
+    """根据任务ID获取单个样品的详细信息，无用户权限限制"""
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM samples WHERE id = ?", (task_id,))
+        sample = cursor.fetchone()
+        conn.close()
+        return dict(sample) if sample else None
+    except Exception as e:
+        print(f"管理员查询样品详情失败: {e}")
+        return None
 
 
 # ... 其他函数保持不变 ...

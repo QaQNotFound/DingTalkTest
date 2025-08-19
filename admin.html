@@ -127,7 +127,10 @@
                                     <td v-for="fieldKey in displayedFields" :key="fieldKey">
                                         {{ formatCell(sample, fieldKey) }}
                                     </td>
-                                    <td><button class="btn btn-secondary" @click="showDetails(sample)">查看详情</button></td>
+                                    <td>
+                                        <button class="btn btn-secondary" @click="showDetails(sample)">查看详情</button>
+                                        <button v-if="sample.status === 'pending_info'" class="btn btn-warning" @click="sendReminder(sample)">发送提醒</button>
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>
@@ -151,7 +154,7 @@
                 <dl class="detail-grid">
                     <dt>样品名称</dt><dd>{{ selectedSample.sample_name }}</dd>
                     <dt>快递单号</dt><dd>{{ selectedSample.tracking_number }}</dd>
-                    <dt>接收人</dt><dd>{{ selectedSample.recipient_name }}</dd>
+                    <dt>样品接收人</dt><dd>{{ selectedSample.recipient_name }}</dd>
                     <dt>样品类型</dt><dd>{{ formatPaymentType(selectedSample.payment_type) }}</dd>
                     <dt>单价/数量</dt><dd>{{ selectedSample.unit_price }} / {{ selectedSample.quantity }}</dd>
                     <dt>在库状态</dt><dd>{{ formatInventoryStatus(selectedSample.inventory_status) }}</dd>
@@ -198,7 +201,7 @@
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-secondary" @click="applyFields">应用</button>
-                    <button class="btn btn-primary" @click="applyAndExport">应用并导出</button>
+                    <a :href="exportUrl" class="btn btn-primary" @click="isExportModalVisible = false" target="_blank">导出</a>
                 </div>
             </div>
         </div>
@@ -225,14 +228,12 @@
                     selectedSample: null,
                     isExportModalVisible: false,
                     availableExportFields: {
-                        'id': 'ID', 'status': '流程状态', 'sample_name': '样品名称', 'payment_type': '样品类型',
+                        'id': 'ID', 'status': '流程状态','recipient_name': '样品接收人', 'sample_name': '样品名称', 'payment_type': '样品类型',
                         'tracking_number': '样品快递单号', 'unit_price': '样品单价', 'quantity': '样品数量',
                         'total_amount': '样品总金额', 'inventory_status': '在库状态', 'status_detail': '具体去向',
                         'specification': '样品规格', 'purpose': '样品用途', 'handler_name': '经办人',
                         'custodian_name': '保管人', 'user_name': '使用人', 'remarks': '备注说明',
-                        'recipient_name': '接收人', 'created_at': '登记时间', 'updated_at': '更新时间',
-                        'sample_image': '样品图片链接',
-                        'invoice_image': '发票/截图链接'
+                        'created_at': '登记时间', 'updated_at': '更新时间','sample_image': '样品图片链接', 'invoice_image': '发票/截图链接'
                     },
                     selectedExportFields: [],
                     displayedFields: []
@@ -291,6 +292,16 @@
                     const start = (this.currentPage - 1) * this.itemsPerPage;
                     const end = start + this.itemsPerPage;
                     return this.filteredAndSortedSamples.slice(start, end);
+                },
+                exportUrl() {
+                    const params = new URLSearchParams();
+                    if (this.searchQuery) params.append('searchQuery', this.searchQuery);
+                    if (this.filters.status) params.append('status', this.filters.status);
+                    if (this.filters.payment_type) params.append('payment_type', this.filters.payment_type);
+                    if (this.selectedExportFields.length > 0) {
+                        params.append('fields', this.selectedExportFields.join(','));
+                    }
+                    return `/api/admin/export_excel?${params.toString()}`;
                 }
             },
             mounted() {
@@ -432,26 +443,17 @@
                     this.displayedFields = [...this.selectedExportFields];
                     this.isExportModalVisible = false;
                 },
-                // === [核心修改] 新增“应用并导出”方法 ===
                 applyAndExport() {
-                    // 1. 应用字段到表格
                     this.displayedFields = [...this.selectedExportFields];
-
-                    // 2. 构造导出URL
                     const params = new URLSearchParams();
                     if (this.searchQuery) params.append('searchQuery', this.searchQuery);
                     if (this.filters.status) params.append('status', this.filters.status);
                     if (this.filters.payment_type) params.append('payment_type', this.filters.payment_type);
-                    // **重要**: 导出时使用临时的 selectedExportFields，而不是已经应用到表格的 displayedFields
                     if (this.selectedExportFields.length > 0) {
                         params.append('fields', this.selectedExportFields.join(','));
                     }
                     const url = `/api/admin/export_excel?${params.toString()}`;
-
-                    // 3. 触发下载
                     window.open(url, '_blank');
-
-                    // 4. 关闭弹窗
                     this.isExportModalVisible = false;
                 },
                 openExportModal() {
@@ -482,6 +484,26 @@
                 },
                 previewImage(images, clickedImg) {
                     window.open(clickedImg, '_blank');
+                },
+                sendReminder(sample) {
+                    if (confirm(`您确定要向用户 "${sample.recipient_name}" 发送一条样品处理提醒吗？`)) {
+                        fetch('/api/admin/send_reminder', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ taskId: sample.id })
+                        })
+                        .then(res => res.json())
+                        .then(data => {
+                            if (data.success) {
+                                this.showToast('提醒发送成功！', 'success');
+                            } else {
+                                this.showToast('提醒发送失败: ' + (data.error || '未知错误'), 'error');
+                            }
+                        })
+                        .catch(err => {
+                            this.showToast('网络请求失败，请检查后端服务', 'error');
+                        });
+                    }
                 }
             }
         });

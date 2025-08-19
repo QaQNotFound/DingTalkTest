@@ -279,6 +279,50 @@ def admin_export_excel():
         return "服务器导出错误", 500
 
 
+# === [新增] 管理员发送提醒的API接口 ===
+@app.route('/api/admin/send_reminder', methods=['POST'])
+def admin_send_reminder():
+    if session.get('role') != 'admin':
+        return jsonify({"success": False, "error": "无权访问"}), 403
+
+    data = request.json
+    task_id = data.get('taskId')
+    admin_name = session.get('user_name', '管理员')
+
+    if not task_id:
+        return jsonify({"success": False, "error": "缺少任务ID"}), 400
+
+    sample = database.get_sample_by_id_for_admin(task_id)
+    if not sample:
+        return jsonify({"success": False, "error": "找不到该样品记录"}), 404
+
+    recipient_userid = sample.get('recipient_userid')
+    if not recipient_userid:
+        return jsonify({"success": False, "error": "该样品没有指定接收人ID"}), 400
+
+    # === [核心修改] 获取当前时间并加入到消息中 ===
+    title = "样品处理提醒"
+    tracking_number = sample.get('tracking_number') or '未填写'
+    reminder_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    markdown_text = (
+        f"### 样品处理提醒\n\n"
+        f"您有一个样品（快递单号: **{tracking_number}**）长时间未处理。\n\n"
+        f"**提醒时间**: {reminder_time}\n\n"
+        f"> **{admin_name}** 提醒您尽快在样品管理应用中，补充该样品的详细信息。"
+    )
+    button_title = "立即处理"
+    button_url = f"{config.BASE_URL}?view=recipient&taskId={task_id}"
+
+    response_data = dingtalk_service.send_work_notification(
+        recipient_userid, title, markdown_text, button_title, button_url
+    )
+
+    if response_data and response_data.get("errcode") == 0:
+        return jsonify({"success": True, "message": "提醒发送成功"})
+    else:
+        return jsonify({"success": False, "error": "发送通知失败", "details": response_data}), 500
+
 # 下面为基本用户的功能
 @app.route('/api/samples/batch_initiate', methods=['POST'])
 def batch_initiate_samples():
