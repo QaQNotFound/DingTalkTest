@@ -152,6 +152,11 @@ def admin_get_users():
     users = database.get_all_users()
     return jsonify(users)
 
+@app.route('/api/admin/all_samples', methods=['GET'])
+def admin_get_all_samples():
+    if session.get('role') != 'admin': return jsonify({"error": "无权访问"}), 403
+    samples = database.get_all_samples()
+    return jsonify(samples)
 
 @app.route('/api/admin/set_role', methods=['POST'])
 def admin_set_role():
@@ -175,16 +180,6 @@ def admin_set_role():
         return jsonify({"success": True, "message": message})
     else:
         return jsonify({"success": False, "error": message}), 500
-
-
-# === [核心修改] 此接口现在只返回所有数据，筛选逻辑移到前端 ===
-@app.route('/api/admin/all_samples', methods=['GET'])
-def admin_get_all_samples():
-    if session.get('role') != 'admin': return jsonify({"error": "无权访问"}), 403
-    # 为了简化，我们让后端返回所有数据，由前端进行搜索和筛选
-    # 这样可以获得更快的界面响应速度
-    samples = database.get_all_samples()
-    return jsonify(samples)
 
 
 @app.route('/api/admin/export_excel', methods=['GET'])
@@ -219,18 +214,22 @@ def admin_export_excel():
         if not samples_data:
             return "没有符合条件的数据可以导出", 404
 
-        # === [核心修改] 在生成DataFrame前，转换图片路径为完整URL ===
-        base_url = config.BASE_URL
-        for sample in samples_data:
-            if sample.get('sample_image'):
-                full_urls = [f"{base_url}/{path}" for path in sample['sample_image']]
-                sample['sample_image'] = "\n".join(full_urls)
-
-            if sample.get('invoice_image'):
-                full_urls = [f"{base_url}/{path}" for path in sample['invoice_image']]
-                sample['invoice_image'] = "\n".join(full_urls)
-
         df = pd.DataFrame(samples_data)
+
+        # === [核心修改] 使用更可靠的分隔符 "; " ===
+        base_url = config.BASE_URL.rstrip('/')
+
+        def format_urls_for_excel(path_list):
+            if not isinstance(path_list, list):
+                return ""
+            full_urls = [f"{base_url}/{path}" for path in path_list]
+            return "; ".join(full_urls)  # 使用分号和空格拼接
+
+        if 'sample_image' in df.columns:
+            df['sample_image'] = df['sample_image'].apply(format_urls_for_excel)
+
+        if 'invoice_image' in df.columns:
+            df['invoice_image'] = df['invoice_image'].apply(format_urls_for_excel)
 
         if selected_fields:
             valid_fields = [field for field in selected_fields if field in df.columns]
@@ -248,18 +247,37 @@ def admin_export_excel():
         output = BytesIO()
         writer = pd.ExcelWriter(output, engine='xlsxwriter')
         df.to_excel(writer, index=False, sheet_name='样品数据')
+
+        workbook = writer.book
+        worksheet = writer.sheets['样品数据']
+
+        # 自动调整所有列的宽度
+        for i, col in enumerate(df.columns):
+            # 计算列宽时，考虑中文和英文的宽度差异
+            column_len = df[col].astype(str).map(
+                lambda x: sum(2 if '\u4e00' <= char <= '\u9fff' else 1 for char in x)).max()
+            header_len = sum(2 if '\u4e00' <= char <= '\u9fff' else 1 for char in col)
+            width = max(column_len, header_len) + 2
+            worksheet.set_column(i, i, width)
+
         writer.close()
         output.seek(0)
 
         response = make_response(output.getvalue())
-        response.headers[
-            "Content-Disposition"] = f"attachment; filename=samples_export_{datetime.now().strftime('%Y%m%d%H%M%S')}.xlsx"
+
+        export_time = datetime.now().strftime('%Y%m%d%H%M%S')
+        filename = f"样品数据导出_{export_time}.xlsx"
+
+        from urllib.parse import quote
+        response.headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{quote(filename)}"
+
         response.headers["Content-type"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         return response
 
     except Exception as e:
         print(f"导出Excel失败: {e}")
         return "服务器导出错误", 500
+
 
 # 下面为基本用户的功能
 @app.route('/api/samples/batch_initiate', methods=['POST'])

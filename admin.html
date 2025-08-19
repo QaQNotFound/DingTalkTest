@@ -52,6 +52,7 @@
         .detail-thumbnail { width: 80px; height: 80px; object-fit: cover; border-radius: 4px; border: 1px solid #ddd; cursor: pointer; }
         .export-fields-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
         .export-fields-grid label { display: flex; align-items: center; gap: 5px; }
+        .modal-footer { margin-top: 20px; text-align: right; display: flex; gap: 10px; justify-content: flex-end; }
     </style>
 </head>
 <body>
@@ -108,53 +109,24 @@
                             <select v-model="filters.month"><option value="">所有月份</option><option v-for="month in availableMonths" :key="month" :value="month">{{ month }}</option></select>
                         </div>
                         <div>
-                            <button class="btn btn-secondary" @click="isExportModalVisible = true">选择导出字段</button>
-                            <a :href="exportUrl" class="btn btn-primary" target="_blank">导出为Excel</a>
+                            <button class="btn btn-primary" @click="openExportModal">选择展示/导出字段</button>
                         </div>
                     </div>
                     <div style="overflow-x: auto;">
                         <table>
                             <thead>
                                 <tr>
-                                    <th class="sortable" @click="sortBy('id')">ID</th>
-                                    <th class="sortable" @click="sortBy('status')">流程状态</th>
-                                    <th>样品名称</th>
-                                    <th>样品类型</th>
-                                    <th>样品快递单号</th>
-                                    <th>样品单价</th>
-                                    <th>样品数量</th>
-                                    <th>样品总金额</th>
-                                    <th>在库状态</th>
-                                    <th>具体去向</th>
-                                    <th>样品规格</th>
-                                    <th>样品用途</th>
-                                    <th>经办人</th>
-                                    <th>保管人</th>
-                                    <th>使用人</th>
-                                    <th>备注说明</th>
-                                    <th>更新时间</th>
+                                    <th v-for="fieldKey in displayedFields" :key="fieldKey" :class="{ sortable: isSortable(fieldKey) }" @click="sortBy(fieldKey)">
+                                        {{ availableExportFields[fieldKey] }}
+                                    </th>
                                     <th>操作</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr v-for="sample in paginatedSamples" :key="sample.id">
-                                    <td>{{ sample.id }}</td>
-                                    <td>{{ sample.status }}</td>
-                                    <td>{{ sample.sample_name }}</td>
-                                    <td>{{ formatPaymentType(sample.payment_type) }}</td>
-                                    <td>{{ sample.tracking_number }}</td>
-                                    <td>{{ sample.unit_price }}</td>
-                                    <td>{{ sample.quantity }}</td>
-                                    <td>{{ calculateTotal(sample.unit_price, sample.quantity) }}</td>
-                                    <td>{{ formatInventoryStatus(sample.inventory_status) }}</td>
-                                    <td>{{ sample.status_detail }}</td>
-                                    <td>{{ sample.specification }}</td>
-                                    <td>{{ sample.purpose }}</td>
-                                    <td>{{ sample.handler_name }}</td>
-                                    <td>{{ sample.custodian_name }}</td>
-                                    <td>{{ sample.user_name }}</td>
-                                    <td>{{ sample.remarks }}</td>
-                                    <td>{{ formatTimestamp(sample.updated_at) }}</td>
+                                    <td v-for="fieldKey in displayedFields" :key="fieldKey">
+                                        {{ formatCell(sample, fieldKey) }}
+                                    </td>
                                     <td><button class="btn btn-secondary" @click="showDetails(sample)">查看详情</button></td>
                                 </tr>
                             </tbody>
@@ -212,13 +184,21 @@
         <div v-if="isExportModalVisible" class="modal-overlay" @click.self="isExportModalVisible = false">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2>选择要导出的字段</h2>
+                    <h2>选择要展示/导出的字段</h2>
                     <button @click="isExportModalVisible = false" class="modal-close-btn">&times;</button>
+                </div>
+                <div class="action-bar">
+                    <button class="btn btn-secondary" @click="selectAllFields">全选</button>
+                    <button class="btn btn-secondary" @click="deselectAllFields">全不选</button>
                 </div>
                 <div class="export-fields-grid">
                     <label v-for="(label, key) in availableExportFields" :key="key">
                         <input type="checkbox" :value="key" v-model="selectedExportFields"> {{ label }}
                     </label>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @click="applyFields">应用</button>
+                    <button class="btn btn-primary" @click="applyAndExport">应用并导出</button>
                 </div>
             </div>
         </div>
@@ -247,13 +227,15 @@
                     availableExportFields: {
                         'id': 'ID', 'status': '流程状态', 'sample_name': '样品名称', 'payment_type': '样品类型',
                         'tracking_number': '样品快递单号', 'unit_price': '样品单价', 'quantity': '样品数量',
-                        'inventory_status': '在库状态', 'status_detail': '具体去向', 'specification': '样品规格',
-                        'purpose': '样品用途', 'handler_name': '经办人', 'custodian_name': '保管人',
-                        'user_name': '使用人', 'remarks': '备注说明', 'recipient_name': '接收人',
-                        'created_at': '登记时间', 'updated_at': '更新时间', 'factory_contact_person': '工厂联系人',
-                        'factory_contact_method': '联系方式'
+                        'total_amount': '样品总金额', 'inventory_status': '在库状态', 'status_detail': '具体去向',
+                        'specification': '样品规格', 'purpose': '样品用途', 'handler_name': '经办人',
+                        'custodian_name': '保管人', 'user_name': '使用人', 'remarks': '备注说明',
+                        'recipient_name': '接收人', 'created_at': '登记时间', 'updated_at': '更新时间',
+                        'sample_image': '样品图片链接',
+                        'invoice_image': '发票/截图链接'
                     },
-                    selectedExportFields: []
+                    selectedExportFields: [],
+                    displayedFields: []
                 }
             },
             computed: {
@@ -309,26 +291,11 @@
                     const start = (this.currentPage - 1) * this.itemsPerPage;
                     const end = start + this.itemsPerPage;
                     return this.filteredAndSortedSamples.slice(start, end);
-                },
-                exportUrl() {
-                    const params = new URLSearchParams();
-                    if (this.searchQuery) {
-                        params.append('searchQuery', this.searchQuery);
-                    }
-                    if (this.filters.status) {
-                        params.append('status', this.filters.status);
-                    }
-                    if (this.filters.payment_type) {
-                        params.append('payment_type', this.filters.payment_type);
-                    }
-                    if (this.selectedExportFields.length > 0) {
-                        params.append('fields', this.selectedExportFields.join(','));
-                    }
-                    return `/api/admin/export_excel?${params.toString()}`;
                 }
             },
             mounted() {
-                this.selectedExportFields = Object.keys(this.availableExportFields);
+                this.displayedFields = Object.keys(this.availableExportFields);
+                this.selectedExportFields = [...this.displayedFields];
                 this.initialize();
             },
             methods: {
@@ -444,6 +411,52 @@
                         return (p * q).toFixed(2);
                     }
                     return '';
+                },
+                isSortable(key) {
+                    return ['id', 'status'].includes(key);
+                },
+                formatCell(sample, fieldKey) {
+                    if (fieldKey === 'total_amount') return this.calculateTotal(sample.unit_price, sample.quantity);
+                    if (fieldKey === 'payment_type') return this.formatPaymentType(sample.payment_type);
+                    if (fieldKey === 'inventory_status') return this.formatInventoryStatus(sample.inventory_status);
+                    if (fieldKey === 'created_at' || fieldKey === 'updated_at') return this.formatTimestamp(sample[fieldKey]);
+                    return sample[fieldKey];
+                },
+                selectAllFields() {
+                    this.selectedExportFields = Object.keys(this.availableExportFields);
+                },
+                deselectAllFields() {
+                    this.selectedExportFields = [];
+                },
+                applyFields() {
+                    this.displayedFields = [...this.selectedExportFields];
+                    this.isExportModalVisible = false;
+                },
+                // === [核心修改] 新增“应用并导出”方法 ===
+                applyAndExport() {
+                    // 1. 应用字段到表格
+                    this.displayedFields = [...this.selectedExportFields];
+
+                    // 2. 构造导出URL
+                    const params = new URLSearchParams();
+                    if (this.searchQuery) params.append('searchQuery', this.searchQuery);
+                    if (this.filters.status) params.append('status', this.filters.status);
+                    if (this.filters.payment_type) params.append('payment_type', this.filters.payment_type);
+                    // **重要**: 导出时使用临时的 selectedExportFields，而不是已经应用到表格的 displayedFields
+                    if (this.selectedExportFields.length > 0) {
+                        params.append('fields', this.selectedExportFields.join(','));
+                    }
+                    const url = `/api/admin/export_excel?${params.toString()}`;
+
+                    // 3. 触发下载
+                    window.open(url, '_blank');
+
+                    // 4. 关闭弹窗
+                    this.isExportModalVisible = false;
+                },
+                openExportModal() {
+                    this.selectedExportFields = [...this.displayedFields];
+                    this.isExportModalVisible = true;
                 },
                 sortBy(key) {
                     if (this.sortKey === key) {

@@ -103,7 +103,7 @@
                             </select>
                         </div>
                         <div class="form-group amount-group" v-if="sample.paymentType === 'prepaid'">
-                            <label>付款金额 (元)</label>
+                            <label>快递金额 (元)</label>
                             <input type="number" v-model.number="sample.paymentAmount" placeholder="金额" min="0" step="0.01">
                         </div>
                     </div>
@@ -164,7 +164,7 @@
                     <div class="form-group">
                         <label for="trackingNumber">样品快递单号</label>
                         <div class="input-with-icon">
-                            <input type="text" id="trackingNumber" v-model="detailForm.trackingNumber" readonly style="background-color:#eee;">
+                            <input type="text" id="trackingNumber" v-model="detailForm.trackingNumber" style="background-color:#eee;">
                             <img src="Pic/scan.png" class="scan-icon" @click="scanBarcode" v-if="isMobile" alt="扫码">
                         </div>
                     </div>
@@ -210,7 +210,7 @@
                         <input type="text" id="factoryContactPerson" v-model="detailForm.factoryContactPerson" placeholder="请输入联系人姓名">
                     </div>
                     <div class="form-group">
-                        <label for="factoryContactMethod">联系方式</label>
+                        <label for="factoryContactMethod">工厂联系方式</label>
                         <input type="text" id="factoryContactMethod" v-model="detailForm.factoryContactMethod" placeholder="请输入电话或微信">
 
 
