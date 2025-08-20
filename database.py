@@ -15,6 +15,7 @@ def init_db():
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS samples (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        express_type TEXT, 
         recipient_name TEXT NOT NULL,
         recipient_userid TEXT,
         payment_type TEXT NOT NULL,
@@ -211,11 +212,14 @@ def batch_add_samples(sample_list, initiator_userid):
         cursor = conn.cursor()
         new_ids = []
         for sample in sample_list:
+            # [核心修改] 将 paymentType 写入 express_type 字段
             cursor.execute('''
-                INSERT INTO samples (recipient_name, recipient_userid, payment_type, payment_amount, status, initiator_userid, created_at, tracking_number)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO samples (express_type, recipient_name, recipient_userid, payment_type, payment_amount, status, initiator_userid, created_at, tracking_number)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
-                sample.get('recipient'), sample.get('recipientUserId'), sample.get('paymentType'),
+                sample.get('expressType'), # 使用新的字段名 expressType
+                sample.get('recipient'), sample.get('recipientUserId'),
+                '', # payment_type 初始值设为空
                 sample.get('paymentAmount'), 'pending_info', initiator_userid,
                 int(time.time()), sample.get('trackingNumber')
             ))

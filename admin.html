@@ -193,7 +193,7 @@
                     <dt>报销公司</dt>
                     <dd>
                         <select v-model="selectedSample.reimbursement_company" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; background-color: white;">
-                            <option value="" disabled>请选择</option>
+                            <option value="" >请选择</option>
                             <option value="江苏平义">江苏平义</option>
                             <option value="上海平义">上海平义</option>
                         </select>
@@ -252,7 +252,9 @@
                     selectedSample: null,
                     isExportModalVisible: false,
                     availableExportFields: {
-                        'id': 'ID', 'status': '流程状态','recipient_name': '样品接收人', 'sample_name': '样品名称', 'payment_type': '样品类型',
+                        'id': 'ID',
+                        'express_type': '快递类型',
+                        'status': '流程状态','recipient_name': '样品接收人', 'sample_name': '样品名称', 'payment_type': '样品类型',
                         'tracking_number': '样品快递单号', 'unit_price': '样品单价', 'quantity': '样品数量',
                         'total_amount': '样品总金额', 'inventory_status': '在库状态', 'status_detail': '具体去向',
                         'specification': '样品规格', 'purpose': '样品用途', 'handler_name': '经办人',

@@ -186,7 +186,9 @@ def admin_export_excel():
     if session.get('role') != 'admin': return "无权访问", 403
 
     COLUMN_MAP = {
-        'id': 'ID', 'status': '流程状态', 'sample_name': '样品名称', 'payment_type': '样品类型',
+        'id': 'ID',
+        'express_type': '快递类型',
+        'status': '流程状态', 'sample_name': '样品名称', 'payment_type': '样品类型',
         'tracking_number': '样品快递单号', 'unit_price': '样品单价', 'quantity': '样品数量',
         'total_amount': '样品总金额',
         'inventory_status': '在库状态', 'status_detail': '具体去向', 'specification': '样品规格',

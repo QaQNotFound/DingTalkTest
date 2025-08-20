@@ -99,12 +99,11 @@
                             </div>
                         </div>
                         <div class="form-group payment-group">
-                            <label>样品类型</label>
-                            <select v-model="sample.paymentType" required>
+                            <label>快递类型</label>
+                            <select v-model="sample.expressType" required>
                                 <option value="" disabled hidden>请选择类型</option>
-                                <option value="prepaid">寄付件</option>
-                                <option value="cod">到付件</option>
-                                <option value="purchase">采购件</option>
+                                <option value="样品">样品</option>
+                                <option value="其他快递">其他快递</option>
                             </select>
                         </div>
                     </div>
@@ -258,14 +257,14 @@
                         <input type="text" id="user" v-model="detailForm.userName" @click="selectDetailUser('user')" readonly required placeholder="请点击选择使用人">
                     </div>
                     <div class="form-group full-width">
-                        <button type="button" @click="fillAllUsers" class="quick-fill-btn">一键填写经办/保管/使用人</button>
+                        <button type="button" @click="fillAllUsers" class="quick-fill-btn">一键填写相同经办/保管/使用人</button>
                     </div>
                     <div class="form-group full-width">
                         <label for="remarks">备注说明</label>
                         <textarea id="remarks" rows="3" v-model="detailForm.remarks"></textarea>
                     </div>
                     <div class="form-group full-width">
-                        <label>样品图片 (最多5张)</label>
+                        <label>样品图片 (最多5张)(若上传报错请尝试重新上传)</label>
                         <div class="image-uploader-grid">
                             <div v-for="(img, index) in detailForm.sample_image" :key="img" class="image-thumbnail-wrapper">
                                 <img :src="img" @click="previewImage(detailForm.sample_image, index)" class="image-thumbnail">
@@ -275,7 +274,7 @@
                         </div>
                     </div>
                      <div class="form-group full-width">
-                        <label>发票/付款截图 (最多5张)</label>
+                        <label>发票/付款截图 (最多5张)(若上传报错请尝试重新上传)</label>
                         <div class="image-uploader-grid">
                             <div v-for="(img, index) in detailForm.invoice_image" :key="img" class="image-thumbnail-wrapper">
                                 <img :src="img" @click="previewImage(detailForm.invoice_image, index)" class="image-thumbnail">
@@ -309,7 +308,7 @@
                         corpId: '',
                         currentView: null,
                         currentTaskId: null,
-                        sampleList: [{ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: '', paymentAmount: null }],
+                        sampleList: [{ recipient: '', recipientUserId: '', trackingNumber: '', expressType: ''}],
                         myTasks: [],
                         myCompletedTasks: [], // <-- [新增] 存放已完成任务
                         activeTab: 'pending', // <-- [新增] 用于切换 'pending' 或 'completed'
@@ -543,7 +542,7 @@
                         });
                     },
                     addRow() {
-                        this.sampleList.push({ recipient: '', recipientUserId: '', trackingNumber: '', paymentType: '', paymentAmount: null });
+                        this.sampleList.push({ recipient: '', recipientUserId: '', trackingNumber: '', expressType: ''});
                     },
                     removeRow(index) { if (this.sampleList.length > 1) { this.sampleList.splice(index, 1); } },
                     submitForm() {
