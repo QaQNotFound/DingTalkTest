@@ -30,24 +30,46 @@
         .scan-icon { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; cursor: pointer; color: #555; }
         .submit-btn { width: 100%; padding: 12px; background-color: #007aff; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; margin-top: 10px; grid-column: 1 / -1; }
         .submit-btn:disabled { background-color: #c7c7cc; cursor: not-allowed; }
+        .form-group input[readonly] { background-color: #f0f0f0; cursor: pointer; }
+        .form-group.full-width { grid-column: 1 / -1; }
+        .loading-text { text-align: center; padding: 40px 0; color: #888; }
+
+
         .sample-item { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; padding: 15px; border: 1px solid #eee; border-radius: 6px; }
         .sample-fields { flex-grow: 1; display: flex; gap: 10px; align-items: center; }
-        .form-group input[readonly] { background-color: #f0f0f0; cursor: pointer; }
         .form-group.recipient-group { flex: 1.8; min-width: 180px; }
         .form-group.tracking-group { flex: 2; min-width: 200px; }
         .form-group.payment-group { flex: 1; min-width: 100px;}
-        .form-group.amount-group { flex: 1; min-width: 100px;}
         .remove-btn { padding: 8px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; cursor: pointer; height: 37px; flex-shrink: 0; }
         .actions { display: flex; gap: 15px; margin-top: 20px; align-items: stretch; }
         .actions .add-btn { flex-grow: 3; padding: 12px 20px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: bold; background-color: #34c759; color: white; }
         .actions .submit-btn { flex-grow: 1; width: auto; margin-top: 0; grid-column: auto; }
+        @media (max-width: 768px) {
+            .form-grid { grid-template-columns: 1fr; }
+            .sample-item { flex-direction: column; align-items: stretch; }
+            .sample-fields { flex-direction: column; align-items: stretch; gap: 15px; }
+            .remove-btn { height: auto; margin-top: 15px; width: auto; padding: 8px 20px; align-self: flex-end; }
+        }
+        /*以上代码已转移*/
+
+
+
         .task-list .task-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; border: 1px solid #eee; border-radius: 6px; margin-bottom: 10px; }
         .task-list .task-info { display: flex; flex-direction: column; gap: 5px; }
         .task-list .task-info span { display: block; color: #666; font-size: 14px; }
         .task-list .task-info .initiator { font-weight: bold; color: #333; }
         .task-list .task-info .tracking-number { font-size: 13px; color: #888; }
         .task-list .task-actions button { padding: 8px 16px; background-color: #007aff; color: white; border: none; border-radius: 4px; cursor: pointer; }
-        .form-group.full-width { grid-column: 1 / -1; }
+        .proactive-action-bar { margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #eee; text-align: center; }
+        .proactive-action-bar .btn { width: 100%; font-size: 16px; background-color: #007aff; color: white; border: none; }
+        .proactive-action-bar .btn:disabled { background-color: #c7c7cc; cursor: not-allowed; }
+        .tabs { display: flex; border-bottom: 1px solid #eee; margin-bottom: 20px; }
+        .tab-button { padding: 10px 15px; cursor: pointer; border: none; background: none; font-size: 16px; color: #555; margin-bottom: -1px; }
+        .tab-button.active { color: #007aff; border-bottom: 2px solid #007aff; font-weight: bold; }
+
+            /*以上代码已转移*/
+
+        .form-group.amount-group { flex: 1; min-width: 100px;}
         .image-uploader-grid { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 5px; }
         .image-thumbnail-wrapper { position: relative; width: 80px; height: 80px; }
         .image-thumbnail { width: 100%; height: 100%; border-radius: 6px; border: 1px solid #ddd; object-fit: cover; cursor: pointer; }
@@ -56,23 +78,14 @@
         .add-image-btn:hover { border-color: #aaa; color: #aaa; }
         .quick-fill-btn { width: 100%; padding: 10px; background-color: #f0f0f0; color: #333; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font-size: 14px; text-align: center; margin-top: 5px; }
         .quick-fill-btn:hover { background-color: #e8e8e8; }
+
+            /*以上代码已转移*/
         .all-done-page { text-align: center; padding: 60px 20px; }
         .all-done-page .icon { font-size: 60px; color: #34c759; }
         .all-done-page h2 { font-size: 24px; color: #333; margin-top: 20px; }
         .all-done-page p { color: #888; }
-        .loading-text { text-align: center; padding: 40px 0; color: #888; }
-        .proactive-action-bar { margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #eee; text-align: center; }
-        .proactive-action-bar .btn { width: 100%; font-size: 16px; background-color: #007aff; color: white; border: none; }
-        .proactive-action-bar .btn:disabled { background-color: #c7c7cc; cursor: not-allowed; }
-        .tabs { display: flex; border-bottom: 1px solid #eee; margin-bottom: 20px; }
-        .tab-button { padding: 10px 15px; cursor: pointer; border: none; background: none; font-size: 16px; color: #555; margin-bottom: -1px; }
-        .tab-button.active { color: #007aff; border-bottom: 2px solid #007aff; font-weight: bold; }
-        @media (max-width: 768px) {
-            .form-grid { grid-template-columns: 1fr; }
-            .sample-item { flex-direction: column; align-items: stretch; }
-            .sample-fields { flex-direction: column; align-items: stretch; gap: 15px; }
-            .remove-btn { height: auto; margin-top: 15px; width: auto; padding: 8px 20px; align-self: flex-end; }
-        }
+        /*以上代码已转移*/
+
     </style>
 </head>
 <body>
@@ -86,6 +99,7 @@
         </div>
         <div v-if="isLoading" class="loading-text">正在加载应用，请稍候...</div>
         <div v-if="!isLoading && currentView === 'front_desk_batch'"k>
+            <!--    下面已转移        -->
             <form @submit.prevent="submitForm">
                 <div v-for="(sample, index) in sampleList" :key="index" class="sample-item">
                     <div class="sample-fields">
@@ -119,6 +133,7 @@
                     </button>
                 </div>
             </form>
+            <!--    上面已转移        -->
         </div>
 
         <div v-if="!isLoading && currentView === 'recipient_task_list'" class="task-list">

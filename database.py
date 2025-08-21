@@ -212,16 +212,19 @@ def batch_add_samples(sample_list, initiator_userid):
         cursor = conn.cursor()
         new_ids = []
         for sample in sample_list:
-            # [核心修改] 将 paymentType 写入 express_type 字段
+            # [核心确认] 这段代码确保 expressType 和 trackingNumber 都被正确写入
             cursor.execute('''
-                INSERT INTO samples (express_type, recipient_name, recipient_userid, payment_type, payment_amount, status, initiator_userid, created_at, tracking_number)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO samples (express_type, recipient_name, recipient_userid, payment_type, status, initiator_userid, created_at, tracking_number)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
-                sample.get('expressType'), # 使用新的字段名 expressType
-                sample.get('recipient'), sample.get('recipientUserId'),
-                '', # payment_type 初始值设为空
-                sample.get('paymentAmount'), 'pending_info', initiator_userid,
-                int(time.time()), sample.get('trackingNumber')
+                sample.get('expressType'),
+                sample.get('recipient'),
+                sample.get('recipientUserId'),
+                '',  # payment_type 初始值为空
+                'pending_info',
+                initiator_userid,
+                int(time.time()),
+                sample.get('trackingNumber') # 确保 trackingNumber 在这里
             ))
             new_ids.append(cursor.lastrowid)
         conn.commit()
