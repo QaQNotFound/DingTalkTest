@@ -18,7 +18,7 @@ def init_db():
         express_type TEXT, 
         recipient_name TEXT NOT NULL,
         recipient_userid TEXT,
-        payment_type TEXT NOT NULL,
+        payment_type TEXT,
         payment_amount REAL,
         status TEXT NOT NULL,
         initiator_userid TEXT NOT NULL,
@@ -131,7 +131,7 @@ def set_user_role(user_id, role):
         return False, str(e)
 
 
-def get_all_samples(search_query=None, status_filter=None, payment_type_filter=None):
+def get_all_samples(search_query=None, status_filter=None, payment_type_filter=None, express_type_filter=None):
     conn = sqlite3.connect(DB_NAME)
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
@@ -148,8 +148,12 @@ def get_all_samples(search_query=None, status_filter=None, payment_type_filter=N
         conditions.append("payment_type = ?")
         params.append(payment_type_filter)
 
+    # ▼▼▼ 【核心修改2】增加对 express_type_filter 的处理逻辑 ▼▼▼
+    if express_type_filter:
+        conditions.append("express_type = ?")
+        params.append(express_type_filter)
+
     if search_query:
-        # [核心修改] 在这里添加新的搜索字段
         search_condition = """
         (sample_name LIKE ? OR 
          tracking_number LIKE ? OR 
@@ -160,7 +164,6 @@ def get_all_samples(search_query=None, status_filter=None, payment_type_filter=N
         """
         conditions.append(search_condition)
         search_term = f"%{search_query}%"
-        # [核心修改] 对应增加两个参数
         params.extend([search_term, search_term, search_term, search_term, search_term, search_term])
 
     if conditions:
@@ -189,7 +192,6 @@ def get_all_samples(search_query=None, status_filter=None, payment_type_filter=N
     return samples_processed
 
 
-# === [新增] 专门供管理员使用的查询函数 ===
 def get_sample_by_id_for_admin(task_id):
     """根据任务ID获取单个样品的详细信息，无用户权限限制"""
     try:
@@ -205,35 +207,36 @@ def get_sample_by_id_for_admin(task_id):
         return None
 
 
-# ... 其他函数保持不变 ...
+# ▼▼▼ 【核心修改 1】修改批量添加样品的函数 ▼▼▼
 def batch_add_samples(sample_list, initiator_userid):
     try:
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
         new_ids = []
         for sample in sample_list:
-            # [核心确认] 这段代码确保 expressType 和 trackingNumber 都被正确写入
+            # 不再接收 expressType，该字段默认为 NULL
             cursor.execute('''
-                INSERT INTO samples (express_type, recipient_name, recipient_userid, payment_type, status, initiator_userid, created_at, tracking_number)
+                INSERT INTO samples (recipient_name, recipient_userid, status, initiator_userid, created_at, tracking_number, payment_type, express_type)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
-                sample.get('expressType'),
                 sample.get('recipient'),
                 sample.get('recipientUserId'),
-                '',  # payment_type 初始值为空
-                'pending_info',
+                'pending_info',  # 初始状态为待接收人处理
                 initiator_userid,
                 int(time.time()),
-                sample.get('trackingNumber') # 确保 trackingNumber 在这里
+                sample.get('trackingNumber'),
+                '',  # payment_type 初始值为空
+                ''  # express_type 初始值为空
             ))
             new_ids.append(cursor.lastrowid)
         conn.commit()
         conn.close()
-        return True, f"成功提交 {len(sample_list)} 条样品记录。", new_ids
+        return True, f"成功提交 {len(sample_list)} 条记录。", new_ids
     except Exception as e:
         return False, str(e), []
 
 
+# ▼▼▼ 【核心修改 2】更新详情时，将快递类型标记为“样品” ▼▼▼
 def update_sample_details(task_id, details):
     try:
         conn = sqlite3.connect(DB_NAME)
@@ -249,6 +252,7 @@ def update_sample_details(task_id, details):
                 sample_image = ?, invoice_image = ?,
                 factory_contact_person = ?, factory_contact_method = ?,
                 payment_type = ?,
+                express_type = ?, -- <--- 新增此行
                 status = ?, updated_at = ?
             WHERE id = ?
         ''', (
@@ -260,6 +264,7 @@ def update_sample_details(task_id, details):
             sample_images_json, invoice_images_json,
             details.get('factoryContactPerson'), details.get('factoryContactMethod'),
             details.get('paymentType'),
+            '样品',  # <--- 标记为“样品”
             'completed',
             int(time.time()),
             task_id
@@ -319,9 +324,9 @@ def create_new_sample(user_id, user_name):
         cursor = conn.cursor()
         current_time = int(time.time())
         cursor.execute('''
-            INSERT INTO samples (recipient_name, recipient_userid, status, initiator_userid, created_at, payment_type)
-            VALUES (?, ?, ?, ?, ?, ?)
-        ''', (user_name, user_id, 'pending_info', user_id, current_time, '')) # 默认值改为空字符串
+            INSERT INTO samples (recipient_name, recipient_userid, status, initiator_userid, created_at, payment_type, express_type)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''', (user_name, user_id, 'pending_info', user_id, current_time, '', '样品'))  # 主动创建的默认为样品
         new_id = cursor.lastrowid
         conn.commit()
         conn.close()
@@ -330,25 +335,55 @@ def create_new_sample(user_id, user_name):
         print(f"主动创建样品失败: {e}")
         return False, str(e)
 
-# [新增] 获取用户已完成的样品列表
+
+# ▼▼▼ 【核心修改 3】查询已完成列表时，带上 express_type 和 updated_at 字段 ▼▼▼
 def get_completed_samples_by_userid(user_id):
-    """获取指定接收人已完成的样品列表"""
+    """获取指定接收人已完成的列表（包括样品和其他快递）"""
     try:
         conn = sqlite3.connect(DB_NAME)
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
         cursor.execute('''
-            SELECT id, sample_name, created_at, tracking_number FROM samples 
+            SELECT id, sample_name, created_at, tracking_number, express_type, updated_at AS completed_at 
+            FROM samples 
             WHERE recipient_userid = ? AND status = ? ORDER BY updated_at DESC
         ''', (user_id, 'completed'))
         samples = [dict(row) for row in cursor.fetchall()]
         conn.close()
         return samples
     except Exception as e:
-        print(f"获取已完成样品列表失败: {e}")
+        print(f"获取已完成列表失败: {e}")
         return []
 
-# [新增] 更新财务详情的函数
+
+# ▼▼▼ 【核心修改 4】新增一个函数，用于处理“其他快递” ▼▼▼
+def classify_as_other(task_id, user_id):
+    """将一个待办任务分类为“其他快递”并完成它"""
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+        # 增加 user_id 校验，确保只有接收人自己能操作
+        cursor.execute('''
+            UPDATE samples SET
+                express_type = ?,
+                status = ?,
+                updated_at = ?
+            WHERE id = ? AND recipient_userid = ?
+        ''', ('其他快递', 'completed', int(time.time()), task_id, user_id))
+
+        # 检查是否有行被更新
+        if cursor.rowcount == 0:
+            conn.close()
+            return False, "任务不存在或无权操作"
+
+        conn.commit()
+        conn.close()
+        return True, "操作成功"
+    except Exception as e:
+        print(f"分类为“其他快递”失败: {e}")
+        return False, str(e)
+
+
 def update_financial_details(task_id, details, admin_user_id):
     """更新指定样品的财务审批详情"""
     try:
