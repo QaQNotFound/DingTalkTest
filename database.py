@@ -5,7 +5,7 @@ import config
 import dingtalk_service
 
 DB_NAME = 'samples.db'
-
+# push
 
 def init_db():
     """初始化数据库，创建样品表和用户表"""
